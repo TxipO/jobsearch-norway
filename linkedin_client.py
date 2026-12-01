@@ -195,10 +195,16 @@ def sync(conn: sqlite3.Connection) -> dict:
     # complete: a Gmail hiccup or parser drift (2026-10-08: 89% of cards
     # silently dropped) must never wipe the LinkedIn rows.
     retired_absent = 0
-    if texts and cards and len(entries) == cards:
+    # getattr: tests/callers may hand a plain list (no completeness info = trusted)
+    if texts and cards and len(entries) == cards and getattr(texts, "complete", True):
         retired_absent = retire_linkedin_absent_from_digests(conn, seen)
     stats = {"messages": len(texts), "cards": cards, "parsed": len(entries), "upserted": upserted,
              "retired_absent": retired_absent}
+    if not getattr(texts, "complete", True):
+        stats["warning"] = (
+            f"Gmail returned {len(texts)} of {texts.expected} LinkedIn digest message(s) — "
+            f"retirement of absent jobs skipped this sync."
+        )
     if texts and not cards:
         stats["warning"] = (
             f"{len(texts)} LinkedIn digest message(s) fetched but no job cards found in them — "

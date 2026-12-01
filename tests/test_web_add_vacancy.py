@@ -387,3 +387,14 @@ def test_edit_submit_blank_title_is_rejected_without_writing(tmp_path, monkeypat
     assert "backup-warning" in resp.body.decode()  # apostrophe is HTML-escaped, so match the error box
     row = db.get_vacancy(conn, uuid)
     assert row["title"] == "Lagerarbeider" and row["county"] == "Vestland"
+
+
+def test_add_vacancy_submit_rejects_whitespace_only_title(tmp_path, monkeypatch):
+    conn = _setup(tmp_path, monkeypatch)
+    request = Request({"type": "http", "method": "POST", "path": "/vacancy/add", "headers": [], "query_string": b""})
+    resp = web_app.add_vacancy_submit(
+        link="", title="   ", business_name="Acme AS", municipal="", county="", description="",
+        application_due="", user_status="new", request=request,
+    )
+    assert "backup-warning" in resp.body.decode()
+    assert conn.execute("SELECT COUNT(*) FROM vacancies").fetchone()[0] == 0

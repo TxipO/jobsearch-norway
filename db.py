@@ -3,7 +3,7 @@ import json
 import re
 import os
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from langdetect import LangDetectException, detect
@@ -185,11 +185,27 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
             "((description IS NOT NULL AND description_borrowed_from IS NULL) "
             "OR COALESCE(application_due, '') != '')"
         )
+    # Fill application_due_sort for rows stored before normalize_due_date learned
+    # a shape (upserts only recompute it when the source re-sends the ad).
+    for uuid, due in conn.execute(
+        "SELECT uuid, application_due FROM vacancies WHERE application_due_sort IS NULL "
+        "AND COALESCE(application_due, '') != ''"
+    ).fetchall():
+        if iso := normalize_due_date(due):
+            conn.execute("UPDATE vacancies SET application_due_sort = ? WHERE uuid = ?", (iso, uuid))
     conn.commit()
+
+
+# DB files already schema-initialised/migrated by this process: the web app
+# opens a connection per request and used to re-run executescript(SCHEMA) and
+# every migration check on each one.
+_INITIALISED: set[str] = set()
 
 
 def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    key = str(Path(db_path).resolve())
+    needs_init = key not in _INITIALISED or not Path(db_path).exists()
     # 30 s busy timeout (default 5 s): sync batches now commit as one big
     # transaction, so a status click or CLI sync next to the server must wait
     # for it instead of failing with "database is locked" (2026-10-20).
@@ -203,8 +219,14 @@ def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     conn.create_function(
         "ulower", 1, lambda s: s.lower() if isinstance(s, str) else s, deterministic=True,
     )
-    conn.executescript(SCHEMA)
-    _apply_migrations(conn)
+    # WAL: readers (web requests, /sync-status poll) no longer block on the
+    # sync's big write transaction. Persistent in the file; backup_db uses the
+    # sqlite backup API, which is WAL-safe.
+    conn.execute("PRAGMA journal_mode=WAL")
+    if needs_init:
+        conn.executescript(SCHEMA)
+        _apply_migrations(conn)
+        _INITIALISED.add(key)
     return conn
 
 
@@ -613,13 +635,21 @@ def set_salary_text(conn: sqlite3.Connection, uuid: str, salary_text: str | None
     conn.commit()
 
 
-# Mirrors web/app.py's format_due() DUE_DATE_PATTERNS (same 3 shapes, ISO
-# first) — that one normalizes TO dd.mm.yyyy for display, this one normalizes
-# TO YYYY-MM-DD for lexicographic sort/date() comparison. Keep both in sync
-# if a new raw shape from NAV/Jobbnorge/finn shows up.
+# Mirrors web/app.py's format_due() DUE_DATE_PATTERNS for the shapes it also
+# reformats — that one normalizes TO dd.mm.yyyy for display, this one
+# normalizes TO YYYY-MM-DD for lexicographic sort/date() comparison, and also
+# understands the rarer shapes seen live (2026-12-01): d/m/yyyy, dd.mm.yy,
+# "09.des.2026", "30. november 2026", and a date followed by text
+# ("17.08.2026 kl 12.00"). Day-first throughout (Norwegian).
 _DUE_DATE_ISO_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
-_DUE_DATE_DASH_RE = re.compile(r"^(\d{1,2})-(\d{1,2})-(\d{4})$")
-_DUE_DATE_DOT_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$")
+_DUE_DATE_NUM_RE = re.compile(r"^(\d{1,2})(?P<sep>[.\-/])(\d{1,2})(?P=sep)(\d{4}|\d{2})(?!\d)")
+_DUE_DATE_NAMED_RE = re.compile(r"^(\d{1,2})\.?\s*([A-Za-zæøåÆØÅ]+)\.?\s*(\d{4})(?!\d)")
+_NO_MONTHS = {
+    "jan": 1, "januar": 1, "feb": 2, "februar": 2, "mar": 3, "mars": 3, "apr": 4, "april": 4,
+    "mai": 5, "jun": 6, "juni": 6, "jul": 7, "juli": 7, "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9, "okt": 10, "oktober": 10, "nov": 11, "november": 11,
+    "des": 12, "desember": 12,
+}
 
 
 def normalize_due_date(value: str | None) -> str | None:
@@ -627,13 +657,24 @@ def normalize_due_date(value: str | None) -> str | None:
     ("Løpende") or doesn't match any known shape — never raises."""
     if not value:
         return None
+    value = value.strip()
     m = _DUE_DATE_ISO_RE.match(value)
     if m:
         return f"{m[1]}-{m[2]}-{m[3]}"
-    m = _DUE_DATE_DASH_RE.match(value) or _DUE_DATE_DOT_RE.match(value)
+    m = _DUE_DATE_NUM_RE.match(value)
     if m:
-        return f"{m[3]}-{int(m[2]):02d}-{int(m[1]):02d}"
-    return None
+        d, mo, y = int(m[1]), int(m[3]), int(m[4])
+        y = y + 2000 if y < 100 else y
+    else:
+        m = _DUE_DATE_NAMED_RE.match(value)
+        mo = _NO_MONTHS.get(m[2].lower()) if m else None
+        if not mo:
+            return None
+        d, y = int(m[1]), int(m[3])
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
+        return None
 
 
 def mark_status(conn: sqlite3.Connection, uuid: str, status: str, title: str, business_name: str, municipal: str) -> None:
@@ -762,20 +803,6 @@ def count_flagged(conn: sqlite3.Connection) -> int:
     ).fetchone()[0]
 
 
-def list_flagged(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """Oldest-flagged first — a manual review queue, not a display list.
-
-    Same `status = 'ACTIVE'` scope as count_flagged() — an inactive
-    vacancy's flag isn't worth reviewing (the listing itself is already
-    gone; whatever data issue prompted the flag doesn't need a code fix
-    for a row nobody can see anymore), and without this filter the review
-    queue and the UI's "N flagged" badge would silently disagree
-    (code-review 2026-07-19)."""
-    return conn.execute(
-        "SELECT * FROM vacancies WHERE status = 'ACTIVE' AND flagged_at IS NOT NULL ORDER BY flagged_at ASC"
-    ).fetchall()
-
-
 def iter_scorable_vacancies(conn: sqlite3.Connection, active_only: bool = True):
     where = "WHERE status = 'ACTIVE'" if active_only else ""
     return conn.execute(
@@ -877,7 +904,12 @@ def _vacancy_filters(
         # application.
         clauses.append("(status = 'ACTIVE' OR user_status NOT IN ('new', 'interesting'))")
     if not show_excluded:
-        clauses.append("excluded = 0")
+        # Hard-blocking only hides untouched ("new") rows: a row the user has
+        # reacted to (interesting/applied/...) is their own record and must
+        # stay visible - in the kanban, which never sets show_excluded, and in
+        # the list - with its exclusion tag (live audit 2026-12-01: 3 applied
+        # and 2 interesting rows were invisible).
+        clauses.append("(excluded = 0 OR user_status != 'new')")
     if not show_flagged:
         clauses.append("flagged_at IS NULL")
     if user_status:
@@ -1239,7 +1271,8 @@ def delete_expired_unreacted(conn: sqlite3.Connection) -> int:
     precomputed YYYY-MM-DD, covers ISO/dd-mm-yyyy/d(d).m(m).yyyy alike, see
     upsert_active_vacancy/upsert_vacancy_row) — NULL there (free text like
     "we evaluate continuously", or genuinely unparseable) is left alone
-    since we can't tell if it's actually expired. Before 2026-08-27 this
+    since we can't tell if it's actually expired (unless NAV's `expires` has
+    passed, see the query). Before 2026-08-27 this
     GLOB-checked the raw application_due column directly, which silently
     never expired any row whose raw due date wasn't already ISO-shaped.
 
@@ -1250,8 +1283,13 @@ def delete_expired_unreacted(conn: sqlite3.Connection) -> int:
         DELETE FROM vacancies
         WHERE user_status = 'new'
           AND flagged_at IS NULL AND COALESCE(notes, '') = ''
-          AND application_due_sort IS NOT NULL
-          AND date(application_due_sort) < date('now')
+          AND (
+            (application_due_sort IS NOT NULL AND date(application_due_sort) < date('now'))
+            -- NAV's own `expires` (ISO with offset): the ad stops being published
+            -- then, whatever the free-text applicationDue says (11 live rows, 2026-12-01).
+            OR (source = 'nav' AND expires GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'
+                AND substr(expires, 1, 10) < date('now'))
+          )
         """
     )
     conn.commit()

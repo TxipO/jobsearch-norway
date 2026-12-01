@@ -741,3 +741,19 @@ def test_malformed_feed_entries_are_skipped_not_fatal(tmp_path, monkeypatch):
     assert stats["malformed"] == 6
     assert {r[0] for r in conn.execute("SELECT uuid FROM vacancies")} == {"a", "b"}
     assert db.get_state(conn, nav_client.CURSOR_KEY) == "p2"
+
+
+def test_empty_public_token_body_raises_value_error(monkeypatch):
+    class _Empty:
+        text = "  \n"
+
+    monkeypatch.delenv("NAV_FEED_TOKEN", raising=False)
+    monkeypatch.setattr(nav_client, "_get_with_retry", lambda url, headers=None: _Empty())
+    with pytest.raises(ValueError):
+        nav_client.get_token()
+
+
+def test_non_object_detail_json_raises_value_error(monkeypatch):
+    monkeypatch.setattr(nav_client.requests, "get", lambda *a, **kw: _Resp(200, ["not", "a", "dict"]))
+    with pytest.raises(ValueError):
+        nav_client._fetch_ad_detail(nav_client._Token("tok"), "u1")

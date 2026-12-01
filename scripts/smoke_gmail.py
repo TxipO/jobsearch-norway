@@ -1,6 +1,6 @@
 """Live smoke script (NOT a pytest test): fetches finn.no mail over IMAP.
 
-    python scripts/test_gmail.py
+    python scripts/smoke_gmail.py
 """
 
 import sys
