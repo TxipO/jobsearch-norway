@@ -970,7 +970,7 @@ _OPTIONAL_MARKER_CORE_RE = re.compile(
     # the same clause (2026-10-05, /fullreview deep). Now only the singular
     # advantage: "fordel", "fordelen", "fordelaktig(e)", and compounds
     # ("konkurransefordel") — right-anchored, no left \b on purpose.
-    r"gjerne|ønskelig|ønskjeleg|fordel(?:en|aktig\w*)?\b|pluss\b|positivt|"
+    r"gjerne|ønskelig|ønskjeleg|ønskeleg|ynskjeleg|ynskeleg|fordel(?:en|aktig\w*)?\b|pluss\b|positivt|"
     r"ikke\s+(?:\w+\s+)?krav|ikkje\s+(?:\w+\s+)?krav|ikke en forutsetning|"
     r"ikke noe must|bør ha|manglar du|mangler du|ikke nødvendig|kjekt om|"
     r"et ønske|kan veie opp|kan kompensere|"
