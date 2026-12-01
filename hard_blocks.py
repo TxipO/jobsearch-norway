@@ -356,7 +356,11 @@ POLICE_TITLE_PATTERNS = [
 # apprenticeships ("Lærlingansvarlig", "Lærlingkoordinator", "Rådgiver
 # lærlingordning") are not apprenticeships (2026-10-05, /fullreview deep).
 # Plural "lærlinger søkes" stays blocked.
-APPRENTICESHIP_TITLE_PATTERNS = [r"lærling(?!ansvarlig|koordinator|ordning)", r"læreplass"]
+# "Fagansvarlig for lærlinger i helsearbeiderfag" (2026-12-01) is a role FOR apprentices, not one
+# of them: a "for/av/med/om" directly before the word. Measured: 1 of 28 live matches.
+APPRENTICESHIP_TITLE_PATTERNS = [
+    r"(?<!for )(?<!av )(?<!med )(?<!om )lærling(?!ansvarlig|koordinator|ordning)", r"læreplass",
+]
 
 # A role advertised FOR speakers of a language the user does not speak
 # (he has Russian, Ukrainian, English, learning Norwegian). Flagged 2026-11-03:
