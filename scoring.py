@@ -416,6 +416,45 @@ CAR_REQUIRED_KEYWORDS = [
 ]
 
 
+# Norwegian-proficiency requirements (language_penalty, -20), matched clause by clause
+# through _firm_pattern_matches. 2026-12-01: the original single pattern ("flytende norsk",
+# "norsk skriftlig og muntlig", two English forms) caught 277 of ~1400 firm requirements in
+# the visible corpus. Read on 1100+ new clauses, every group below was a genuine requirement
+# (only exception handled: "norsk eller engelsk" - English is accepted - see the lookahead).
+# For this user (A1, foreign applicant) the barnehage/skole "for søkere med annet førstespråk
+# ... norskprøve/nivå B1/B2" clauses are requirements as well, so they count.
+_NOT_ENGLISH_ALTERNATIVE = r"(?!\s*[,/]?\s*(?:eller|or)\s+(?:engelsk|english))"
+NORWEGIAN_REQUIRED_PATTERNS = [
+    r"flytende norsk|norsk (skriftlig og muntlig|muntlig og skriftlig)"
+    r"|(written and oral|oral and written|verbal and written|spoken and written) "
+    r"(communication )?(skills )?in norwegian"
+    r"|fluent(ly)? in norwegian",
+    # behersker norsk (flytende/godt), norsk flytende, flytande norsk
+    r"\bbehersk\w*\s+norsk" + _NOT_ENGLISH_ALTERNATIVE
+    + r"|\bnorsk\s+flyt\w+|\bflyt\w+\s+(?:i\s+|munnlege?\s+|muntlige?\s+)?norsk",
+    # (gode|dokumenterte|nødvendige ...) [muntlige og skriftlige] norskkunnskaper/-ferdigheter
+    r"\b(?:god|gode|godt|svært\s+gode?|meget\s+gode?|særs\s+gode?|solide?|høy\w*|dokumentert\w*|"
+    r"tilstrekkelig\w*|nødvendig\w*)\s+(?:(?:muntlig|munnleg|muntleg|skriftlig|skriftleg)\w*\s+"
+    r"(?:og\s+(?:muntlig|munnleg|muntleg|skriftlig|skriftleg)\w*\s+)?)?"
+    r"norsk(?:kunnskap|ferdighet|ferdigheit|kompetanse|nivå)\w*"
+    r"|\bgod\w*\s+(?:ferdigheit\w*|ferdighet\w*|kunnskap\w*)\s+(?:i|på)\s+norsk"
+    r"|\bnorsk(?:kunnskap|ferdighet|ferdigheit|kompetanse)\w*\s+(?:er\s+(?:et\s+)?(?:krav|nødvendig|avgjerande|påkrevd)"
+    r"|kreves|krevjast|på\s+(?:nivå|minimum)|tilsvarende)",
+    # B1/B2/C1 named next to norsk / norskprøve / språkprøve / bergenstest ("klasse b1" = driving licence)
+    r"\b(?:norsk\w*|bergenstest|språkprøve\w*)[^.\n]{0,60}(?<!klasse )\b[bc][12]\b"
+    r"|(?<!klasse )\b[bc][12]\b[^.\n]{0,30}\bnorsk",
+    # Nynorsk "skriftleg og munnleg" next to norsk
+    r"\bnorsk[^.\n]{0,30}\b(?:munnleg|muntleg|skriftleg)"
+    r"|\b(?:munnleg\w*|muntleg\w*|skriftleg\w*)\s+(?:og\s+\w+\s+)?(?:på\s+)?norsk",
+    # English
+    r"(?:\bfluent\s+norwegian|\bnorwegian\s+(?:language\s+)?(?:fluency|proficiency)"
+    r"|\b(?:fluency|proficiency|command)\s+(?:in|of)\s+(?:the\s+)?norwegian"
+    r"|\b(?:excellent|strong|good|very good|native|professional|advanced)\s+"
+    r"(?:(?:written|spoken|oral|verbal)\s+(?:and\s+(?:written|spoken|oral|verbal)\s+)?)?(?:command\s+of\s+)?(?:the\s+)?norwegian"
+    r"|\bnorwegian(?:\s+language)?(?:\s+skills)?\s+(?:is|are)\s+(?:required|a must|mandatory|essential|necessary))"
+    + _NOT_ENGLISH_ALTERNATIVE,
+]
+
 # A negation shortly BEFORE the match inside its own clause ("har ikke
 # personalansvar", "uten ledererfaring", "ingen krav til ...") turns a
 # requirement keyword into its opposite. A window rather than the whole
@@ -1093,16 +1132,7 @@ def _score_profiles(
     # krever ikke flytende norsk" and "Flytende norsk er en fordel" used to
     # take the full -20.
     requires_norwegian_fluency = bool(
-        _firm_pattern_matches(
-            text,
-            [
-                r"flytende norsk|norsk (skriftlig og muntlig|muntlig og skriftlig)"
-                r"|(written and oral|oral and written|verbal and written|spoken and written) "
-                r"(communication )?(skills )?in norwegian"
-                r"|fluent(ly)? in norwegian"
-            ],
-            clauses=clauses,
-        )
+        _firm_pattern_matches(text, NORWEGIAN_REQUIRED_PATTERNS, clauses=clauses)
     )
     language_penalty = -20 if requires_norwegian_fluency else 0
 
