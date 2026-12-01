@@ -773,6 +773,24 @@ def test_security_clearance_krever_at_kan_blocked_and_hedged_not():
         assert not check_exclusion("Systemutvikler", body)[0], body
 
 
+def test_security_clearance_possibility_hedge_applies_to_the_definite_path_too_2026_12_01():
+    """"Stillingen kan innebære arbeid ... som krever sikkerhetsklarering" (Senior Facility
+    Manager, Strålevernsrådgiver) was blocked: only the stem path honoured _CLEARANCE_HEDGE_RE.
+    Hedges that merely say WHEN the clearance runs ("ved behov", "dersom") still block - the
+    candidate must be clearable either way."""
+    for body in (
+        "Stillingen kan innebære arbeid med informasjon og prosesser som krever sikkerhetsklarering.",
+        "Stillingen kan innebære krav om sikkerhetsklarering etter sikkerhetsloven.",
+    ):
+        assert not check_exclusion("Rådgiver", body)[0], body
+    for body in (
+        "Aktuelle kandidater må derfor kunne sikkerhetsklareres ved behov.",
+        "Den som tilsettes må kunne sikkerhetsklareres dersom stillingens oppgaver gjør dette nødvendig.",
+        "Stillingen krever sikkerhetsklarering.",
+    ):
+        assert check_exclusion("Rådgiver", body)[0], body
+
+
 def test_security_clearance_tilfredsstille_kravene_blocked_and_hedged_not():
     """NSM 2026-11-13."""
     for body in [
