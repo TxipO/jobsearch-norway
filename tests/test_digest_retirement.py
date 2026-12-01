@@ -123,6 +123,7 @@ def test_marker_migration_backfills_only_rows_with_user_typed_content(tmp_path):
     conn.commit()
     conn.close()
 
+    db._INITIALISED.clear()  # a fresh process: migrations run again
     conn = db.connect(path)
     marked = {r[0] for r in conn.execute("SELECT uuid FROM vacancies WHERE manually_added = 1")}
     assert marked == {"linkedin-typed-desc", "linkedin-typed-due"}
@@ -199,6 +200,20 @@ def test_linkedin_sync_skips_retirement_when_parse_is_not_provably_complete(tmp_
     stats = linkedin_client.sync(conn)
     assert stats["parsed"] < stats["cards"] and stats["retired_absent"] == 0
 
+    assert db.get_vacancy(conn, "linkedin-old") is not None
+
+
+def test_linkedin_sync_skips_retirement_when_gmail_dropped_a_message(tmp_path, monkeypatch):
+    """A mail Gmail/the parser dropped is invisible to the cards-vs-entries
+    check; only expected-vs-fetched message counts reveal it."""
+    conn = _conn(tmp_path)
+    monkeypatch.setattr(linkedin_client, "_build_municipality_county_map", lambda: {})
+    _add(conn, "linkedin-old", "linkedin", 3)
+    texts = gmail_client.DigestTexts([_digest("1")])
+    texts.expected = 2
+    monkeypatch.setattr(linkedin_client, "fetch_digest_texts", lambda: texts)
+    stats = linkedin_client.sync(conn)
+    assert stats["retired_absent"] == 0 and "1 of 2" in stats["warning"]
     assert db.get_vacancy(conn, "linkedin-old") is not None
 
 

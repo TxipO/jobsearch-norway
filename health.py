@@ -74,7 +74,7 @@ def _newest_row_age_days(conn, source: str, as_of: str) -> float | None:
 
 def evaluate_sources(conn, summary: dict | None, now: datetime | None = None) -> list[dict]:
     """Problems with the data pipeline, worst first: [{source, level
-    ("warn"|"bad"), message, action}]. Empty list = everything is in order."""
+    ("info"|"warn"|"bad"), message, action}]. Empty list = everything is in order."""
     if not summary:
         return []
     now = now or datetime.now(timezone.utc)
@@ -119,6 +119,11 @@ def evaluate_sources(conn, summary: dict | None, now: datetime | None = None) ->
             elif gone / (stats["fetched"] + gone) > _MASS_DEACTIVATION_SHARE:
                 issues.append(_issue(label, "warn", f"деактивовано {gone} із {stats['fetched'] + gone} — підозріло багато для одного sync"))
 
+        if source == "finn" and stats.get("reported", 0) > stats.get("cards", 0) > 0:
+            # Not an error: a finn digest only ever lists its first ~30 hits.
+            issues.append(_issue(label, "info", f"листи містять {stats['cards']} з {stats['reported']} заявлених треффів "
+                                 "(finn обрізає лист до 30) — розбий збережений пошук на вужчі, щоб нічого не пропадало"))
+
         silent = False
         if source in _DATA_LOSS_SOURCES and stats.get("messages") == 0:
             silent = True
@@ -133,7 +138,7 @@ def evaluate_sources(conn, summary: dict | None, now: datetime | None = None) ->
                                      f"нових вакансій не було {age:.0f} дн. до останнього sync — {_FRESHNESS_HINT[source]}",
                                      _FRESHNESS_ACTION.get(source)))
 
-    issues.sort(key=lambda i: i["level"] != "bad")
+    issues.sort(key=lambda i: {"bad": 0, "warn": 1}.get(i["level"], 2))
     return issues
 
 

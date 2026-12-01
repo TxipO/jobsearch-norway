@@ -205,3 +205,12 @@ def test_failed_sync_stage_is_reported(tmp_path):
 def test_empty_or_malformed_stage_errors_report_nothing(tmp_path):
     for value in ([], None, ["junk"]):
         assert health.evaluate_sources(_healthy_conn(tmp_path), _summary(stage_errors=value), now=NOW) == []
+
+
+def test_finn_truncated_digests_are_an_info_line_not_an_error(tmp_path):
+    conn = _healthy_conn(tmp_path)
+    finn = {"messages": 50, "cards": 1533, "parsed": 1533, "upserted": 500, "reported": 12192}
+    [issue] = health.evaluate_sources(conn, _summary(finn=finn), now=NOW)
+    assert issue["level"] == "info" and "1533 з 12192" in issue["message"]
+    # No ratio to compare when the header was not found.
+    assert health.evaluate_sources(conn, _summary(), now=NOW) == []

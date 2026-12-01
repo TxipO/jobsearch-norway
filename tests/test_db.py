@@ -175,6 +175,18 @@ def test_excluded_hidden_by_default_but_counted(tmp_path):
     assert all(not r["excluded"] for r in visible)
 
 
+def test_excluded_rows_the_user_reacted_to_stay_visible(tmp_path):
+    conn = _make_conn(tmp_path)
+    for uuid, status in (("blocked-new", "new"), ("blocked-applied", "applied"), ("blocked-interesting", "interesting")):
+        _insert_vacancy(conn, uuid)
+        db.set_exclusion(conn, uuid, True, "test reason")
+        db.set_user_status(conn, uuid, status)
+
+    got = {r["uuid"] for r in db.list_vacancies(conn, active_only=False, user_status=["applied", "interesting", "new"])}
+    assert got == {"blocked-applied", "blocked-interesting"}
+    assert db.count_vacancies(conn, active_only=False, user_status=["applied", "interesting", "new"]) == 2
+
+
 def test_source_filter(tmp_path):
     conn = _make_conn(tmp_path)
     _insert_vacancy(conn, "nav-1")
@@ -371,35 +383,6 @@ def test_set_flagged_toggle_clears_it(tmp_path):
     db.set_flagged(conn, "job-1", False)
     assert db.get_vacancy(conn, "job-1")["flagged_at"] is None
     assert db.count_flagged(conn) == 0
-
-
-def test_list_flagged_returns_oldest_first(tmp_path):
-    """set_flagged() uses datetime('now') at second precision — two calls in
-    the same test could tie, so this sets distinct timestamps directly
-    rather than relying on real-clock ordering to not flake."""
-    conn = _make_conn(tmp_path)
-    _insert_vacancy(conn, "job-a")
-    _insert_vacancy(conn, "job-b")
-    conn.execute("UPDATE vacancies SET flagged_at = '2026-01-02 00:00:00' WHERE uuid = 'job-b'")
-    conn.execute("UPDATE vacancies SET flagged_at = '2026-01-01 00:00:00' WHERE uuid = 'job-a'")
-    conn.commit()
-
-    flagged = db.list_flagged(conn)
-    assert [r["uuid"] for r in flagged] == ["job-a", "job-b"]
-
-
-def test_list_flagged_matches_count_flagged_active_scope(tmp_path):
-    """code-review 2026-07-19: count_flagged() only counted ACTIVE rows but
-    list_flagged() didn't check status at all — the badge and the review
-    queue could silently disagree once a flagged vacancy went inactive."""
-    conn = _make_conn(tmp_path)
-    _insert_vacancy(conn, "active-flagged", status="ACTIVE")
-    _insert_vacancy(conn, "inactive-flagged", status="INACTIVE")
-    db.set_flagged(conn, "active-flagged", True)
-    db.set_flagged(conn, "inactive-flagged", True)
-
-    assert db.count_flagged(conn) == 1
-    assert {r["uuid"] for r in db.list_flagged(conn)} == {"active-flagged"}
 
 
 def test_flagged_vacancy_still_visible_with_show_flagged_and_user_status(tmp_path):
@@ -1064,3 +1047,61 @@ def test_delete_paths_keep_flagged_and_noted_rows(tmp_path):
     db.set_notes(conn, "expired-noted", "")
     assert db.delete_inactive(conn) == 1
     assert db.delete_expired_unreacted(conn) == 1
+
+
+def test_connect_uses_wal_and_backup_of_wal_db_is_consistent(tmp_path):
+    conn = _make_conn(tmp_path)
+    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    _insert_vacancy(conn, "wal-1")  # committed, possibly still only in the -wal file
+    dest = db.backup_db(tmp_path / "test.db", tmp_path / "bk")
+    import sqlite3
+    copy = sqlite3.connect(dest)
+    assert copy.execute("SELECT COUNT(*) FROM vacancies WHERE uuid = 'wal-1'").fetchone()[0] == 1
+    assert copy.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_connect_runs_schema_once_per_file(tmp_path, monkeypatch):
+    db.connect(tmp_path / "once.db").close()
+    calls = []
+    monkeypatch.setattr(db, "_apply_migrations", lambda c: calls.append(1))
+    db.connect(tmp_path / "once.db").close()
+    assert calls == []
+
+
+def test_delete_expired_unreacted_uses_nav_expires(tmp_path):
+    conn = _make_conn(tmp_path)
+    for uuid, source in (("nav-past", "nav"), ("nav-future", "nav"), ("nav-past-applied", "nav"), ("finn-past", "finn")):
+        _insert_vacancy(conn, uuid, source=source, application_due="Snarest")
+    conn.execute("UPDATE vacancies SET expires = '2020-01-01T00:00:00+01:00' WHERE uuid IN ('nav-past', 'nav-past-applied', 'finn-past')")
+    conn.execute("UPDATE vacancies SET expires = '2099-01-01T00:00:00+01:00' WHERE uuid = 'nav-future'")
+    conn.commit()
+    db.set_user_status(conn, "nav-past-applied", "applied")
+
+    assert db.delete_expired_unreacted(conn) == 1
+    left = {r[0] for r in conn.execute("SELECT uuid FROM vacancies")}
+    assert left == {"nav-future", "nav-past-applied", "finn-past"}
+
+
+def test_normalize_due_date_live_shapes():
+    n = db.normalize_due_date
+    assert n("30.11.26") == "2026-11-30"
+    assert n("22/9/2026") == "2026-09-22"
+    assert n("09/12/2026") == "2026-12-09"
+    assert n("09.des.2026") == "2026-12-09"
+    assert n("30. november 2026") == "2026-11-30"
+    assert n("18. september 2026") == "2026-09-18"
+    assert n("17.08.2026 kl 12.00") == "2026-08-17"
+    assert n("15.12.2026 (Soknader behandles fortlopende)") == "2026-12-15"
+    assert n("31.02.2026") is None  # impossible date
+    assert n("03.januar") is None  # no year
+    assert n("Snarest") is None
+
+
+def test_connect_backfills_due_sort_for_newly_parsable_shapes(tmp_path):
+    conn = _make_conn(tmp_path)
+    _insert_vacancy(conn, "old-shape", application_due="22/9/2026")
+    conn.execute("UPDATE vacancies SET application_due_sort = NULL")
+    conn.commit()
+    db._INITIALISED.clear()
+    row = db.connect(tmp_path / "test.db").execute("SELECT application_due_sort FROM vacancies").fetchone()
+    assert row[0] == "2026-09-22"

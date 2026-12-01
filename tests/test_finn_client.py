@@ -82,3 +82,13 @@ def test_sync_reports_messages_and_warns_when_digest_format_drifted(tmp_path, mo
     stats = finn_client.sync(conn)
     assert stats["cards"] == 2 and stats["parsed"] == 1
     assert "1 of 2" in stats["warning"]
+
+
+def test_sync_sums_the_reported_hit_count_from_digest_headers(tmp_path, monkeypatch):
+    conn = db.connect(tmp_path / "t.db")
+    monkeypatch.setattr(finn_client, "_build_municipality_county_map", lambda: {})
+    card = "Selger\nNordspec AS, Laksevåg\nFlere detaljer: https://www.finn.no/111"
+    texts = [f"Du har 12 192 nye treff i søket Lager\n{_digest(card)}", f"Du har 1 nytt treff i søket X\n{_digest(card)}"]
+    monkeypatch.setattr(finn_client, "fetch_digest_texts", lambda: texts)
+    stats = finn_client.sync(conn)
+    assert stats["reported"] == 12193 and stats["cards"] == 2
