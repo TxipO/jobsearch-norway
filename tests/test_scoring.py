@@ -1110,14 +1110,28 @@ def test_kundeservice_title_does_not_open_warehouse_relevance_or_count_double():
     """2026-10-22: 42 visible titles hold kundeservice/customer service; they
     scored 22-44 in the warehouse profile (title hit counted double and opened
     relevance - "Hyre ... kundeservicemedarbeider" 38). A BODY hit still counts
-    once; a real warehouse title keyword still counts double."""
+    once next to a real keyword (alone they count nothing since 2026-12-01); a real
+    warehouse title keyword still counts double."""
     _, bd = _score("Kundeservicemedarbeider", "<p>Vi søker deg.</p>")
-    assert bd["track_general_entry_level"]["points"] == 6
+    assert bd["track_general_entry_level"]["points"] == 0
     assert bd["context_gate"]["matched"] is True
     _, bd = _score("Customer Service Coordinator", "<p>Vi søker deg.</p>")
-    assert bd["track_general_entry_level"]["points"] == 6
+    assert bd["track_general_entry_level"]["points"] == 0
     assert bd["context_gate"]["matched"] is True
+    _, bd = _score("Kundeservicemedarbeider", "<p>Du jobber med kundeservice og kundebehandling.</p>")
+    assert bd["track_general_entry_level"]["points"] == 0
+    assert bd["context_gate"]["matched"] is True
+    _, bd = _score("Kundeservicemedarbeider", "<p>Du jobber med kundeservice og logistikk.</p>")
+    assert bd["track_general_entry_level"]["points"] == 12
+    assert bd["context_gate"]["matched"] is False
     _, bd = _score("Lagermedarbeider", "<p>Vi søker deg.</p>")
+    assert bd["track_general_entry_level"]["points"] == 12
+    assert bd["context_gate"]["matched"] is False
+
+
+def test_nynorsk_produksjonsmedarbeidar_is_a_warehouse_keyword():
+    _, bd = _score("Produksjonsmedarbeidar", "<p>Vi søkjer deg.</p>")
+    assert bd["track_general_entry_level"]["matched"] == ["produksjonsmedarbeidar"]
     assert bd["track_general_entry_level"]["points"] == 12
     assert bd["context_gate"]["matched"] is False
 
