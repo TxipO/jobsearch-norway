@@ -890,7 +890,7 @@ def test_support_line_words_need_a_real_support_keyword():
     the tools list) reached the IT relevance bar."""
     _, bd = _score("Barnevernkonsulent", "Førstelinjetjenesten og andrelinje. Kjennskap til Microsoft 365.",
                    profile="it")
-    assert bd["track_it_support"]["matched"] == ["microsoft 365"]
+    assert bd["track_it_support"]["matched"] == []  # microsoft 365 alone counts nothing either (2026-12-01)
     assert bd["context_gate"]["matched"]
     _, bd = _score("Konsulent", "Du jobber i førstelinje med brukerstøtte.", profile="it")
     assert set(bd["track_it_support"]["matched"]) == {"brukerstøtte", "førstelinje"}
@@ -998,6 +998,19 @@ def test_teknisk_support_needs_a_non_weak_partner():
     # Real IT-support titles keep their (double) title hit, even with no body.
     _, bd = _score("Teknisk support medarbeider", "<p>Vi søker deg.</p>", profile="it")
     assert bd["track_it_support"]["matched"] == ["teknisk support"]
+    assert bd["track_it_support"]["points"] == 16
+
+
+def test_windows_and_office_words_alone_do_not_score_it():
+    """35 visible non-IT rows (barnehage, skole, kultur, "Electrical Shift
+    Technician") scored 18-36 in the IT profile on windows / microsoft 365 /
+    office 365 (+ troubleshooting) as their ONLY IT keyword."""
+    for body in ("<p>Du bruker Microsoft 365 og Office 365 daglig.</p>",
+                 "<p>Troubleshooting on Windows-based equipment.</p>"):
+        s, bd = _score("Barnehagemedarbeider", body, profile="it")
+        assert bd["track_it_support"]["points"] == 0 and bd["context_gate"]["matched"], body
+    _, bd = _score("Servicetekniker", "<p>Windows og brukerstøtte.</p>", profile="it")
+    assert set(bd["track_it_support"]["matched"]) == {"windows", "brukerstøtte"}
     assert bd["track_it_support"]["points"] == 16
 
 
