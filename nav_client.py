@@ -79,7 +79,10 @@ def get_token() -> str:
         "irregularly and should not be relied on long-term."
     )
     resp = _get_with_retry(f"{BASE_URL}/api/publicToken")
-    return resp.text.strip().splitlines()[-1].strip()
+    lines = resp.text.strip().splitlines()
+    if not lines:
+        raise ValueError("NAV publicToken answered with an empty body")
+    return lines[-1].strip()
 
 
 def _get_with_retry(url: str, headers: dict | None = None) -> requests.Response:
@@ -149,7 +152,10 @@ def _fetch_ad_detail(token: _Token, uuid: str) -> dict | None:
             timeout=DETAIL_TIMEOUT,
         )
         resp.raise_for_status()
-    return resp.json().get("ad_content")
+    body = resp.json()
+    if not isinstance(body, dict):  # ValueError so the caller's except treats it like a bad body
+        raise ValueError(f"feedentry {uuid}: expected a JSON object, got {type(body).__name__}")
+    return body.get("ad_content")
 
 
 def _service_answers(conn: sqlite3.Connection, token: _Token, default: bool = True) -> bool:
