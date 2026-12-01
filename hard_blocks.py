@@ -620,6 +620,22 @@ _SOME_POSITIONS_RE = re.compile(
 )
 
 
+# Hedge hits that only say WHEN the clearance is run, not whether the candidate must be clearable:
+# "må kunne sikkerhetsklareres ved behov / dersom stillingens oppgaver gjør det nødvendig". The
+# eligibility is still a requirement (the user cannot be cleared), so these stay blocked in the
+# Norwegian definite path; any other hedge ("kan innebære", "enkelte", "may") un-blocks.
+_CLEARANCE_CONDITIONAL_HEDGE_RE = re.compile(
+    r"^(?:ved\s+behov|dersom|hvis|om\s+nødvendig|når\s+(?:det\s+er\s+)?relevant|mulighet(?:en)?\s+(?:for|til))$"
+)
+
+
+def _clearance_clause_is_hedged(clause: str) -> bool:
+    return any(
+        not _CLEARANCE_CONDITIONAL_HEDGE_RE.match(h.group().strip())
+        for h in _CLEARANCE_HEDGE_RE.finditer(clause)
+    )
+
+
 def _has_definite_security_clearance_requirement(text: str) -> bool:
     """Live false-positive risk found auditing 164 real matches (2026-07-18):
     24 of them were the generic disclaimer "enkelte stillinger vil kunne
@@ -639,6 +655,11 @@ def _has_definite_security_clearance_requirement(text: str) -> bool:
     for m in SECURITY_CLEARANCE_RE.finditer(text):
         before = text[max(0, m.start() - 80):m.start()]
         if _SOME_POSITIONS_RE.search(before):
+            continue
+        # The stem path's hedge list (2026-12-01): "Stillingen kan innebære arbeid ... som
+        # krever sikkerhetsklarering" is a possibility, not a requirement.
+        cs, ce = _clause_bounds(text, m.start(), m.end())
+        if _clearance_clause_is_hedged(text[cs:ce]):
             continue
         if _match_is_firm(text, m):
             return True
