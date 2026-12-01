@@ -202,6 +202,20 @@ def test_linkedin_sync_skips_retirement_when_parse_is_not_provably_complete(tmp_
     assert db.get_vacancy(conn, "linkedin-old") is not None
 
 
+def test_linkedin_sync_skips_retirement_when_gmail_dropped_a_message(tmp_path, monkeypatch):
+    """A mail Gmail/the parser dropped is invisible to the cards-vs-entries
+    check; only expected-vs-fetched message counts reveal it."""
+    conn = _conn(tmp_path)
+    monkeypatch.setattr(linkedin_client, "_build_municipality_county_map", lambda: {})
+    _add(conn, "linkedin-old", "linkedin", 3)
+    texts = gmail_client.DigestTexts([_digest("1")])
+    texts.expected = 2
+    monkeypatch.setattr(linkedin_client, "fetch_digest_texts", lambda: texts)
+    stats = linkedin_client.sync(conn)
+    assert stats["retired_absent"] == 0 and "1 of 2" in stats["warning"]
+    assert db.get_vacancy(conn, "linkedin-old") is not None
+
+
 # --- item 2: bounded Gmail query ------------------------------------------
 
 def test_digest_clients_bound_their_gmail_query(monkeypatch):
