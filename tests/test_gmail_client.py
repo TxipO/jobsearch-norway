@@ -163,6 +163,13 @@ def test_one_malformed_message_does_not_lose_the_batch(tmp_path, monkeypatch, ca
     assert len(texts) == 2
     assert "first ok" in texts[0] and "third ok" in texts[1]
     assert any("Skipping unparseable message" in r.message for r in caplog.records)
+    # The drop is visible to callers: 3 matched, 2 returned.
+    assert texts.expected == 3 and not texts.complete
+
+
+def test_complete_read_reports_complete(tmp_path, monkeypatch):
+    texts, _ = _texts_for({1: _raw_email("a"), 2: _raw_email("b")}, monkeypatch, tmp_path)
+    assert texts.expected == 2 and texts.complete
 
 
 def test_failed_select_raises_a_clear_error(tmp_path, monkeypatch):

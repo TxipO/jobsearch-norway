@@ -114,7 +114,20 @@ def _fetch_raw_bodies(imap, uids: list[bytes]) -> list[tuple[bytes, bytes]]:
     return [(uid, raw_by_uid[uid]) for uid in uids if uid in raw_by_uid]
 
 
-def fetch_plain_texts(query: str) -> list[str]:
+class DigestTexts(list):
+    """list[str] of message bodies plus how many messages the search matched.
+    `complete` is False when any message was dropped (no body in the FETCH
+    reply, unparseable, no plain part) — callers that infer "closed" from
+    absence (linkedin retirement) must not trust such a read."""
+
+    expected: int = 0
+
+    @property
+    def complete(self) -> bool:
+        return len(self) == self.expected
+
+
+def fetch_plain_texts(query: str) -> DigestTexts:
     """Runs a Gmail-syntax search (the IMAP X-GM-RAW extension — accepts the
     exact same query language as the Gmail search box, e.g. "from:finn.no")
     against the whole mailbox and returns the plain-text body of every
@@ -130,7 +143,7 @@ def fetch_plain_texts(query: str) -> list[str]:
     messages read on FETCH by default; fetching BODY.PEEK[] instead of
     RFC822 avoids that side effect)."""
     address, password = _load_credentials()
-    texts = []
+    texts = DigestTexts()
     with imaplib.IMAP4_SSL(IMAP_HOST, timeout=IMAP_TIMEOUT) as imap:
         try:
             imap.login(address, password)
@@ -149,6 +162,7 @@ def fetch_plain_texts(query: str) -> list[str]:
         if status != "OK" or not data or not data[0]:
             return texts
         uids = data[0].split()
+        texts.expected = len(uids)
         for start in range(0, len(uids), FETCH_BATCH_SIZE):
             for uid, raw in _fetch_raw_bodies(imap, uids[start:start + FETCH_BATCH_SIZE]):
                 # One malformed message (bogus charset -> LookupError from
