@@ -38,7 +38,7 @@
         Прибрано з бази: <strong>{{ last_sync.deleted_inactive|default(0) }}</strong> неактивних + <strong>{{ last_sync.deleted_expired|default(0) }}</strong> протермінованих без реакції + <strong>{{ last_sync.deleted_archived|default(0) }}</strong> зі Смітника
         {%- if last_sync.retired_digest|default(0) %} + <strong>{{ last_sync.retired_digest }}</strong> старих finn/LinkedIn без реакції{% endif %}
       </span>
-      {%- if not health %}
+      {%- if not (health | rejectattr("level", "eq", "info") | list) %}
       <span class="sync-stat health-ok" title="Кожне джерело принесло нові вакансії в очікуваному обсязі, нічого не загубилось при розборі, останній sync свіжий">✓ усі джерела в нормі</span>
       {%- endif %}
       <span class="sync-stat" title="«Відгукнувся» без реакції 2+ місяці з дедлайну заявки або з дати подачі (що пізніше) — переведено в «Ігнор»">
