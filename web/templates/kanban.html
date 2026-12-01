@@ -30,6 +30,7 @@
           <span class="sep">&middot;</span>
           <span>{{ v.municipal }}</span>
         </div>
+        {% if v.excluded %}<div class="exclusion-tag">Недосяжно: {{ v.exclusion_reason }}</div>{% endif %}
         {% include "_status_control.html" %}
       </div>
       {% else %}
