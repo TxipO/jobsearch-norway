@@ -1732,7 +1732,10 @@ def _propagate_user_status_across_group(conn, candidates: list[dict]) -> int:
             donor = next((d for d in donors if d["source"] != c["source"]), None)
             if donor is None:
                 continue
-            db.set_user_status(conn, c["uuid"], donor["user_status"])
+            # Conditional write: the snapshot in `candidates` is from the start of the rescore,
+            # the user may have changed this row's status since (2026-12-01).
+            if not db.fill_user_status_if_new(conn, c["uuid"], donor["user_status"]):
+                continue
             c["user_status"] = donor["user_status"]
             synced += 1
     return synced

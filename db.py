@@ -667,6 +667,22 @@ def set_user_status(conn: sqlite3.Connection, uuid: str, user_status: str) -> No
     conn.commit()
 
 
+def fill_user_status_if_new(conn: sqlite3.Connection, uuid: str, user_status: str) -> bool:
+    """Background twin-sync write: sets `user_status` only while the row is STILL 'new' in the
+    DB (a conditional UPDATE), so a status the user changed in the UI after the rescore took its
+    snapshot is never overwritten. Returns whether the row was written. The click path stays
+    set_user_status / scoring.set_user_status_with_twins."""
+    if user_status not in USER_STATUSES:
+        raise ValueError(f"Unknown user_status: {user_status!r}")
+    applied_at = ", applied_at = datetime('now')" if user_status == "applied" else ""
+    cur = conn.execute(
+        f"UPDATE vacancies SET user_status = ?{applied_at} WHERE uuid = ? AND user_status = 'new'",
+        (user_status, uuid),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
 def set_score(conn: sqlite3.Connection, uuid: str, score: int, breakdown: dict) -> None:
     conn.execute(
         "UPDATE vacancies SET score = ?, score_breakdown = ? WHERE uuid = ?",
