@@ -119,8 +119,12 @@ def evaluate_sources(conn, summary: dict | None, now: datetime | None = None) ->
             elif gone / (stats["fetched"] + gone) > _MASS_DEACTIVATION_SHARE:
                 issues.append(_issue(label, "warn", f"деактивовано {gone} із {stats['fetched'] + gone} — підозріло багато для одного sync"))
 
-        if source == "finn" and stats.get("reported", 0) > stats.get("cards", 0) > 0:
+        if source == "finn" and stats.get("truncated"):
             # Not an error: a finn digest only ever lists its first ~30 hits.
+            for t in stats["truncated"]:
+                issues.append(_issue(label, "info", f"пошук «{t['search']}»: у листах {t['cards']} з {t['reported']} треффів "
+                                     "(finn обрізає лист до 30) — звузь цей пошук або розділи на два"))
+        elif source == "finn" and stats.get("reported", 0) > stats.get("cards", 0) > 0:  # old summaries without "truncated"
             issues.append(_issue(label, "info", f"листи містять {stats['cards']} з {stats['reported']} заявлених треффів "
                                  "(finn обрізає лист до 30) — розбий збережений пошук на вужчі, щоб нічого не пропадало"))
 

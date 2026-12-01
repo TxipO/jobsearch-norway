@@ -34,7 +34,7 @@ DASH_SPLIT_RE = re.compile(r"-{20,}")
 URL_RE = re.compile(r"(https://www\.finn\.no/\d+)")
 # "Du har 12 192 nye treff i søket ..." - what finn says matched; a digest lists
 # at most ~30 of them (60 days: 12192 reported vs 1533 cards, 2026-12-01).
-REPORTED_RE = re.compile(r"Du har\s+(\d[\d  .]*?)\s+ny(?:e|tt)\s+treff", re.I)
+REPORTED_RE = re.compile(r"Du har\s+(\d[\d  .]*?)\s+ny(?:e|tt)\s+treff(?:[ \t]+i[ \t]+søket)?([^\r\n]*)", re.I)
 
 
 def fetch_digest_texts() -> list[str]:
@@ -132,9 +132,20 @@ def sync(conn: sqlite3.Connection) -> dict:
     # old-format mails kept the total above 0. finn is 1456/1456 today.
     cards = sum(len(re.findall(r"^\s*Flere detaljer:", t, re.M)) for t in texts)
     stats = {"messages": len(texts), "cards": cards, "parsed": len(entries), "upserted": upserted}
-    reported = sum(int(re.sub(r"\D", "", m)) for t in texts for m in REPORTED_RE.findall(t))
+    # Per saved search (name from the header line): the user has several narrow
+    # searches, and a global sum can't say which one finn is truncating.
+    per_search: dict[str, list[int]] = {}
+    for t in texts:
+        for num, name in REPORTED_RE.findall(t):
+            acc = per_search.setdefault(name.strip(" :\"'«»") or "?", [0, 0])
+            acc[0] += int(re.sub(r"\D", "", num))
+            acc[1] += len(re.findall(r"^\s*Flere detaljer:", t, re.M))
+    reported = sum(r for r, _ in per_search.values())
     if reported:
         stats["reported"] = reported
+    truncated = [{"search": n, "cards": c, "reported": r} for n, (r, c) in per_search.items() if r > c]
+    if truncated:
+        stats["truncated"] = truncated
     if texts and not cards:
         stats["warning"] = (
             f"{len(texts)} finn.no digest message(s) fetched but no job cards found in them — "

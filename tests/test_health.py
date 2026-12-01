@@ -214,3 +214,10 @@ def test_finn_truncated_digests_are_an_info_line_not_an_error(tmp_path):
     assert issue["level"] == "info" and "1533 з 12192" in issue["message"]
     # No ratio to compare when the header was not found.
     assert health.evaluate_sources(conn, _summary(), now=NOW) == []
+
+
+def test_finn_truncation_info_names_each_truncated_search(tmp_path):
+    finn = {"messages": 2, "cards": 31, "parsed": 31, "upserted": 1, "reported": 1534,
+            "truncated": [{"search": "Norge", "cards": 30, "reported": 1533}]}
+    [issue] = health.evaluate_sources(_healthy_conn(tmp_path), _summary(finn=finn), now=NOW)
+    assert issue["level"] == "info" and "«Norge»" in issue["message"] and "30 з 1533" in issue["message"]
