@@ -704,6 +704,23 @@ def test_car_required_bullet_under_requirements_heading_penalized():
     assert bd["car_penalty"]["points"] < 0
 
 
+def test_nynorsk_forarkort_requirement_penalized_and_soft_forms_are_not():
+    """2026-12-01: 71 visible Nynorsk ads required "førarkort"/"eigen bil" with no penalty."""
+    for sentence in ("Du må ha førarkort klasse B.", "Du må ha eigen bil i tenesta."):
+        _, bd = _score("Miljøarbeidar", f"<p>{sentence}</p>")
+        assert bd["car_penalty"]["points"] == -20, sentence
+    _, bd = _score("Rådgjevar", "<p>Kvalifikasjonar</p><ul><li>Førarkort klasse B</li></ul>")
+    assert bd["car_penalty"]["points"] == -20
+    for sentence in (
+        "Det er ein fordel å ha førarkort klasse B.",
+        "Førarkort klasse B er ynskjeleg.",
+        "Førarkort klasse B er ønskeleg.",
+        "Du må ikkje ha førarkort, det er ikkje eit krav.",
+    ):
+        _, bd = _score("Miljøarbeidar", f"<p>{sentence}</p>")
+        assert bd["car_penalty"]["points"] == 0, sentence
+
+
 def test_car_required_soft_mention_not_penalized():
     """2026-08-30 live bug (/fullreview deep): the old bare-keyword check
     penalized this identically to a hard requirement — measured live, 280

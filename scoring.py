@@ -420,6 +420,11 @@ CAR_REQUIRED_KEYWORDS = [
     # of these; "kjøreseddel" (taxi licence) is left out.
     "driving license", "driver's licence", "driver’s license", "driver’s licence",
     "drivers license", "driver licence",
+    # Nynorsk twins, 2026-12-01: "førarkort" sits in 99 visible ads, 71 of them firm
+    # requirements that took no penalty ("Du må ha førarkort klasse B", bare bullets under
+    # "Kvalifikasjonar"); "eigen bil" 12. The soft ones ("ein fordel", "ikkje eit krav",
+    # "ynskjeleg") go through the same has_optional_marker as the Bokmål forms.
+    "førarkort", "eigen bil", "eige køyretøy", "eige kjøretøy",
 ]
 
 
