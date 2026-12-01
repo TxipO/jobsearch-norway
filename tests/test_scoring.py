@@ -618,6 +618,33 @@ def test_formal_qualification_penalty_waived_for_soft_mention():
     assert bd["formal_qualification_penalty"]["points"] == 0
 
 
+def test_formal_qualification_ikt_field_foreign_approval_and_wish_tail_2026_12_01():
+    """Sykehuspartner "IKT Konsulent i turnus" (9e663dd9) took -35 for "generelt god ikt
+    kunnskap, gjerne ikt fagbrev" and a NOKUT/hk-dir approval line; "Førstekonsulent IT
+    brukerstøtte" for "norskprøve B1 (B2 for bachelor)"."""
+    def pen(sentence, title="Rådgiver"):
+        _, bd = _score(title, f"<p>Kvalifikasjoner:</p><ul><li>{sentence}</li></ul>", profile="it")
+        return bd["formal_qualification_penalty"]["points"]
+
+    for sentence in (
+        "Fagbrev som IKT-konsulent eller ikt fagbrev.",
+        "Generelt god ikt kunnskap, gjerne ikt fagbrev.",
+        "Høyere utdanning gjennomført utenfor Norge må være offentlig godkjent og dokumentert av NOKUT eller Direktoratet for høyere utdanning og kompetanse.",
+        "Har du utdanning fra utlandet må du legge ved godkjenning fra Direktoratet for høyere utdanning og kompetanse (HK-dir).",
+        "Søkere fra land utenfor Skandinavia må ha bestått minimum norskprøve B1 (B2 for bachelor), skriftlig og muntlig.",
+        "Du må ha teknisk utdanning, gjerne bachelor eller master.",
+        "Relevant utdanning, fortrinnsvis fagbrev som gartner.",
+    ):
+        assert pen(sentence) == 0, sentence
+    # real requirements still penalise, including one that merely mentions "offentlig godkjent"
+    for sentence in (
+        "Du må ha fagbrev som elektriker.",
+        "Har bachelor som barnehagelærer eller offentlig godkjent barnehagelærerutdanning.",
+        "Høyere utdanning kreves.",
+    ):
+        assert pen(sentence) == -35, sentence
+
+
 def test_programming_experience_penalty():
     """Live case (Arkiv Trøndelag "IT-rådgiver/IT-konsulent", re-flagged
     2026-08-29): no dev title, but explicit hands-on coding experience
