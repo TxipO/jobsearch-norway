@@ -126,6 +126,38 @@ def test_english_phrased_norwegian_requirement_is_caught():
     assert bd["norwegian_fluency_penalty"]["points"] < 0
 
 
+def test_norwegian_proficiency_phrasings_are_caught_2026_12_01():
+    """The detector caught 277 of ~1400 firm requirements; these are the phrasings it missed
+    (all real lines from live ads, Nynorsk twins included)."""
+    for sentence in (
+        "Du behersker norsk flytende, både muntlig og skriftlig.",
+        "Gode norskkunnskaper, både muntlig og skriftlig.",
+        "Du må ha gode norskkunnskapar, både munnleg og skriftleg.",
+        "Vi krever dokumenterte norskferdigheter på minimum nivå B2.",
+        "Du må ha bestått norskprøve B1.",
+        "Gode kunnskaper i norsk, skriftlig og muntlig.",
+        "Du snakkar flytande norsk.",
+        "Fluent Norwegian and fluent English, both written and spoken, are a requirement.",
+        "This job requires fluency in Norwegian, minimum level B2.",
+        "Du må beherske norsk godt.",
+    ):
+        _, bd = _score("Kontormedarbeider", f"<p>{sentence}</p>")
+        assert bd["norwegian_fluency_penalty"]["matched"], sentence
+
+
+def test_norwegian_proficiency_ignores_optional_negated_and_english_alternative():
+    for sentence in (
+        "Gode norskkunnskaper er en fordel.",
+        "Vi krever ikke gode norskkunnskaper.",
+        "Du behersker norsk eller engelsk muntlig og skriftlig.",
+        "Fluency in Norwegian or English.",
+        "Du kjører bil, førerkort klasse C1 og norsk statsborgerskap.",
+        "Du har gode kommunikasjonsevner og skriver godt.",
+    ):
+        _, bd = _score("Kontormedarbeider", f"<p>{sentence}</p>")
+        assert not bd["norwegian_fluency_penalty"]["matched"], sentence
+
+
 def test_bare_lager_does_not_match_the_verb_a_lage():
     """Live false-positive found 2026-07-18: bare 'lager' (meant to catch
     'warehouse') also matches the Norwegian verb 'å lage' ('to make')
