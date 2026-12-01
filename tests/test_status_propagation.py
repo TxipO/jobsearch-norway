@@ -133,3 +133,32 @@ def test_twin_lookup_matches_non_ascii_municipal_case_insensitively(tmp_path):
     _insert(conn, "finn-2", "finn", title="Annet", municipal="Ålesund")
     assert set_user_status_with_twins(conn, "nav-1", "interesting") == 2
     assert _status(conn, "finn-1") == "interesting" and _status(conn, "finn-2") == "new"
+
+
+def test_fill_user_status_if_new_never_overwrites_a_status_changed_after_the_snapshot(tmp_path):
+    """2026-12-01: rescore_all's twin fill works from a snapshot taken at its start; a status
+    the user set in the UI meanwhile must survive (conditional UPDATE ... AND user_status='new')."""
+    conn = _make_conn(tmp_path)
+    _insert(conn, "nav-1", "nav")
+    _insert(conn, "finn-1", "finn")
+    db.set_user_status(conn, "nav-1", "interview")
+    candidates = [
+        {"uuid": "nav-1", "source": "nav", "user_status": "interview", "key": ("k",)},
+        {"uuid": "finn-1", "source": "finn", "user_status": "new", "key": ("k",)},
+    ]
+    db.set_user_status(conn, "finn-1", "archived")  # the user clicks AFTER the snapshot was taken
+
+    from scoring import _propagate_user_status_across_group
+    assert _propagate_user_status_across_group(conn, candidates) == 0
+    assert _status(conn, "finn-1") == "archived"
+
+    # still a 'new' row: filled, and applied stamps applied_at like set_user_status
+    db.set_user_status(conn, "finn-1", "new")
+    db.set_user_status(conn, "nav-1", "applied")
+    candidates[0]["user_status"] = "applied"
+    assert _propagate_user_status_across_group(conn, candidates) == 1
+    assert _status(conn, "finn-1") == "applied"
+    assert db.get_vacancy(conn, "finn-1")["applied_at"] is not None
+    assert db.fill_user_status_if_new(conn, "finn-1", "interview") is False
+    with pytest.raises(ValueError):
+        db.fill_user_status_if_new(conn, "finn-1", "bogus")
