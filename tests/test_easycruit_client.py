@@ -246,3 +246,35 @@ def test_sync_has_no_staleness_warning_for_an_old_stored_list(tmp_path, monkeypa
     monkeypatch.setattr(ec, "fetch_vacancy_detail", lambda v, d: ROW)
     db.set_state(conn, ec.IDS_REFRESHED_AT_KEY, "2020-01-01 00:00:00")
     assert ec.sync(conn) == {"known": 1, "fetched": 1, "failed": 0}
+
+
+def _easycruit_row(vid):
+    return {**ROW, "uuid": f"easycruit-sogndal-{vid}"}
+
+
+def test_rows_absent_from_a_fresh_list_become_inactive(tmp_path, monkeypatch):
+    conn = _make_conn(tmp_path)
+    for vid in ("111", "999"):
+        db.upsert_vacancy_row(conn, _easycruit_row(vid), source="easycruit")
+    monkeypatch.setattr(ec, "fetch_vacancy_ids", lambda: [("111", "1")])
+    monkeypatch.setattr(ec, "fetch_vacancy_detail", lambda v, d: _easycruit_row(v))
+    result = ec.sync(conn)
+    assert result["marked_inactive"] == 1
+    assert db.get_vacancy(conn, "easycruit-sogndal-999")["status"] == "INACTIVE"
+    assert db.get_vacancy(conn, "easycruit-sogndal-111")["status"] == "ACTIVE"
+
+
+def test_stored_id_fallback_and_empty_list_deactivate_nothing(tmp_path, monkeypatch):
+    conn = _make_conn(tmp_path)
+    db.upsert_vacancy_row(conn, _easycruit_row("999"), source="easycruit")
+    ec.set_known_ids(conn, [("111", "1")])
+
+    def boom():
+        raise requests.RequestException("down")
+
+    monkeypatch.setattr(ec, "fetch_vacancy_ids", boom)
+    monkeypatch.setattr(ec, "fetch_vacancy_detail", lambda v, d: _easycruit_row(v))
+    assert "marked_inactive" not in ec.sync(conn)
+    monkeypatch.setattr(ec, "fetch_vacancy_ids", lambda: [])
+    assert "marked_inactive" not in ec.sync(conn)
+    assert db.get_vacancy(conn, "easycruit-sogndal-999")["status"] == "ACTIVE"

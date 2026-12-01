@@ -131,9 +131,11 @@ def fetch_vacancy_detail(vacancy_id: str, department_id: str) -> dict | None:
 
 def sync(conn: sqlite3.Connection) -> dict:
     warnings = []
+    list_read = False
     try:
         known_ids = fetch_vacancy_ids()
         set_known_ids(conn, known_ids)
+        list_read = True
     except (requests.RequestException, ET.ParseError):
         known_ids = get_known_ids(conn)
         warnings.append("the automatic vacancy list (list.xml) could not be read; using the last stored list")
@@ -153,6 +155,19 @@ def sync(conn: sqlite3.Connection) -> dict:
         if upsert_vacancy_row(conn, row, source="easycruit"):
             fetched += 1
     stats = {"known": len(known_ids), "fetched": fetched, "failed": failed}
+    # Only a fresh, non-empty list.xml proves absence (not the stored-id fallback,
+    # not an empty reply): a listed id whose detail failed stays ACTIVE. The normal
+    # db.delete_inactive path then reaps untouched rows (2026-12-01: 2 closed ads
+    # stayed ACTIVE for good).
+    if list_read and known_ids:
+        listed = [f"easycruit-sogndal-{vid}" for vid, _ in known_ids]
+        cur = conn.execute(
+            "UPDATE vacancies SET status = 'INACTIVE' WHERE source = 'easycruit' AND status = 'ACTIVE' "
+            f"AND uuid NOT IN ({','.join('?' for _ in listed)})", listed,
+        )
+        conn.commit()
+        if cur.rowcount:
+            stats["marked_inactive"] = cur.rowcount
     if failed:
         # The list is current, so a failure is a real problem, not a closed vacancy.
         warnings.append(f"{failed} of {len(known_ids)} listed vacancies could not be fetched (page changed or site error)")
