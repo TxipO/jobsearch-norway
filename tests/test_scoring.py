@@ -1350,3 +1350,10 @@ def test_years_requirement_written_with_a_number_word_or_a_compound_erfaring():
     # negation and employer boilerplate still win
     assert years("Du trenger ikke fem års relevant arbeidserfaring.") == 0
     assert years("Vi har over tjue års erfaring i bransjen.", "warehouse") == 0
+
+
+def test_source_tie_break_lists_facebook_and_nuu_after_every_feed_source():
+    from scoring import _SOURCE_TIE_BREAK_PRIORITY as prio
+    feeds = ("nav", "jobbnorge", "easycruit", "finn", "linkedin", "work.ua", "manual")
+    for low in ("facebook", "nuu"):
+        assert low in prio and all(prio[low] > prio[s] for s in feeds), low
