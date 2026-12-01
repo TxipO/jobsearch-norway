@@ -1868,6 +1868,8 @@ def _propagate_hard_blocks_across_group(conn, candidates: list[dict]) -> int:
 _SOURCE_TIE_BREAK_PRIORITY = {
     "nav": 0, "jobbnorge": 1, "easycruit": 2, "finn": 3, "linkedin": 4,
     "work.ua": 5, "manual": 6,
+    # 2026-12-01: hand-entered/low-volume sources that fell to the implicit 99 are listed explicitly.
+    "facebook": 7, "nuu": 8,
 }
 
 
