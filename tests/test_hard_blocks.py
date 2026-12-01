@@ -896,6 +896,7 @@ def test_title_false_blocks_of_wanted_jobs_not_blocked():
         "Vi lærer deg opp som lagermedarbeider",
         "Renholder ved ambulansestasjonen",
         "Lærlingansvarlig", "Rådgiver lærlingordning", "Lærlingkoordinator",
+        "Fagansvarlig for lærlinger i helsearbeiderfag i kombinasjon med Bemanningssenteret",
         "Security Researcher", "Threat Researcher", "UX Researcher",
     ]
     for title in titles:
@@ -910,6 +911,7 @@ def test_title_narrowing_keeps_genuine_blocks():
         "Advokat", "Advokatfullmektig", "Politiadvokat",
         "Tannlege", "Lærer", "Lærer på ungdomstrinnet", "Vi søker lærer til 5. trinn",
         "Ambulansearbeider", "Lærling", "Lærlinger søkes", "Lærling elektriker",
+        "Vi søker motiverte lærlinger til våre avdelinger", "Blikkenslagerlærling",
         "Researcher", "Senior Researcher",
     ]
     for title in titles:
