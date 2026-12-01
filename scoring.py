@@ -42,6 +42,10 @@ IT_SUPPORT_KEYWORDS = [
     # tried and reverted — they pulled in a bike mechanic, a Fast Food
     # Service technician, and a telemarketer (audited 2026-08-16).
     "supportspesialist", "supportmedarbeider",
+    # 2026-12-01: English role titles with no body text (LinkedIn rows) scored 10-12 with
+    # zero IT match. All 5 visible rows holding either phrase are genuine IT-support roles
+    # ("Desktop Support Engineer" x4, "Information Technology Support Specialist").
+    "desktop support", "information technology support",
 ]
 
 # Subsets of IT_SUPPORT_KEYWORDS used by the gate in score_vacancy(): support-line

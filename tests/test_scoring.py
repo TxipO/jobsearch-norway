@@ -963,6 +963,14 @@ def test_management_title_rule_leaves_coordinators_and_lookalikes_alone():
         assert not bd["senior_penalty"]["matched"]["senior_title"], title
 
 
+def test_desktop_support_and_information_technology_support_titles_match():
+    """2026-12-01: LinkedIn title-only rows scored 10-12 with no IT match."""
+    for title in ("Desktop Support Engineer (Level 2)", "Information Technology Support Specialist"):
+        _, bd = _score(title, None, profile="it")
+        assert bd["track_it_support"]["points"] == 16, title
+        assert not bd["context_gate"]["matched"], title
+
+
 def test_ikt_konsulent_counts_as_it_support_keyword():
     _, bd = _score("IKT-konsulent innan drift", "Vi søker.", profile="it")
     assert "ikt-konsulent" in bd["track_it_support"]["matched"]
