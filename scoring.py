@@ -369,10 +369,16 @@ REMOTE_KEYWORDS = [
     # instead — verified against the live corpus 2026-08-01: every one of
     # the ~100 previously-matching vacancies not covered by a phrase here
     # was a confirmed false positive (see above), none a real loss.
-    "hybrid og fleksibel arbeidshverdag", "hybrid arbeidshverdag",
-    "hybride arbeidsordning", "hybrid arbeidsmodell", "hybrid arbeidsdag",
-    "hybrid arbeid", "hybrid kontor", "hybrid work", "hybrid working",
-    "remote arbeid", "remote work", "remote-first", "remote friendly",
+    # The "hybrid ..." phrases (hybrid arbeidshverdag/-arbeidsordning/-arbeidsmodell/-arbeidsdag/
+    # hybrid arbeid(sform)/hybrid kontor/hybrid work(ing)) and bare "remote work" removed
+    # 2026-12-01: measured on the 39 visible rows they fired for, ~15% described a real
+    # remote role; the rest are the office-benefit line ("fleksitid og hybrid arbeidshverdag",
+    # "hybrid arbeidsform ... noe reisevirksomhet til hovedkontoret", "a flexible hybrid work
+    # model" in a perks list, "hybrid working arrangements are also available for certain
+    # positions") or "remote work allowed with prior coordination". Each paid +15 AND waived
+    # the relocation penalty (needs_relocation). Only the role's OWN nature counts below; a
+    # "(Oslo/Hybrid)" title shorthand is still trusted (is_remote).
+    "remote arbeid", "remote-first", "remote friendly",
     "fullt remote", "100 % remote", "100% remote", "primært remote",
     # "hjemmekontor"/"fjernarbeid"/"home office" as bare words removed
     # 2026-08-15 (user-flagged false positive: Rogaland fylkeskommune
