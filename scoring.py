@@ -68,6 +68,11 @@ IT_WEAK_CONTEXT_KEYWORDS = {"windows", "microsoft 365", "office 365", "feilsøki
 # skole / kultur / administrasjon ads ("Microsoft 365" in a skills list) scored 18-23 in
 # the IT profile, and "Electrical Shift Technician" (troubleshooting + windows) 36.
 IT_ALONE_ZERO_KEYWORDS = {"teknisk support"} | IT_WEAK_CONTEXT_KEYWORDS
+# The standalone, capitalised word IT in a TITLE ("IT & Infrastructure Engineer", "Rådgiver IT")
+# names the field, so windows/troubleshooting there are real IT (2026-12-01: the only two visible-
+# or-not rows whose sole keywords were weak and whose title carried it were exactly such roles,
+# one of them in the user's control set). Case-sensitive so the pronoun "it" never matches.
+IT_WORD_TITLE_RE = re.compile(r"(?<![\w-])IT(?![\w-])")
 # Jobbnorge's application-form boilerplate ("anbefaler vi at du tar kontakt med
 # teknisk support hos Grade Jobbnorge", and the "i forbindelse med utfylling av
 # søknaden" variant): the technical support of the portal, not of the job.
@@ -1064,6 +1069,7 @@ def _score_profiles(
         and it_kw
         and all(kw in IT_ALONE_ZERO_KEYWORDS for kw in it_kw)
         and "teknisk support" not in title_l  # a title naming it is a real support role
+        and not IT_WORD_TITLE_RE.search(normalize_text(title))  # "IT & Infrastructure Engineer"
     ):
         it_hits, it_kw = 0, []
     # 2026-10-10: the IT-support and dev tracks are zeroed in the "warehouse"

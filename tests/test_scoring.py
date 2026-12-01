@@ -1375,3 +1375,16 @@ def test_it_profile_context_bonuses_need_at_least_one_it_keyword_2026_12_01():
     # warehouse profile is untouched by this rule
     s_wh, bd = _score("Business Trainee", body, municipal="Sogndal", county="Vestland", language="en")
     assert s_wh > s_none
+
+
+def test_weak_it_keywords_count_when_the_title_names_it_2026_12_01():
+    """Six Robotics "IT & Infrastructure Engineer" (user marked it interesting) had only
+    troubleshooting + windows; the standalone word IT in the title keeps them counting."""
+    body = "<p>Support endpoints across Linux, Windows and macOS. A structured approach to troubleshooting.</p>"
+    _, bd = _score("IT & Infrastructure Engineer", body, profile="it")
+    assert set(bd["track_it_support"]["matched"]) == {"windows", "troubleshooting"}
+    assert bd["track_it_support"]["points"] == 16
+    _, bd = _score("Electrical Shift Technician", body, profile="it")
+    assert bd["track_it_support"]["points"] == 0
+    _, bd = _score("Make it happen as a technician", body, profile="it")  # the pronoun is not the field
+    assert bd["track_it_support"]["points"] == 0
