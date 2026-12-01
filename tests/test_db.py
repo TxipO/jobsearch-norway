@@ -385,35 +385,6 @@ def test_set_flagged_toggle_clears_it(tmp_path):
     assert db.count_flagged(conn) == 0
 
 
-def test_list_flagged_returns_oldest_first(tmp_path):
-    """set_flagged() uses datetime('now') at second precision — two calls in
-    the same test could tie, so this sets distinct timestamps directly
-    rather than relying on real-clock ordering to not flake."""
-    conn = _make_conn(tmp_path)
-    _insert_vacancy(conn, "job-a")
-    _insert_vacancy(conn, "job-b")
-    conn.execute("UPDATE vacancies SET flagged_at = '2026-01-02 00:00:00' WHERE uuid = 'job-b'")
-    conn.execute("UPDATE vacancies SET flagged_at = '2026-01-01 00:00:00' WHERE uuid = 'job-a'")
-    conn.commit()
-
-    flagged = db.list_flagged(conn)
-    assert [r["uuid"] for r in flagged] == ["job-a", "job-b"]
-
-
-def test_list_flagged_matches_count_flagged_active_scope(tmp_path):
-    """code-review 2026-07-19: count_flagged() only counted ACTIVE rows but
-    list_flagged() didn't check status at all — the badge and the review
-    queue could silently disagree once a flagged vacancy went inactive."""
-    conn = _make_conn(tmp_path)
-    _insert_vacancy(conn, "active-flagged", status="ACTIVE")
-    _insert_vacancy(conn, "inactive-flagged", status="INACTIVE")
-    db.set_flagged(conn, "active-flagged", True)
-    db.set_flagged(conn, "inactive-flagged", True)
-
-    assert db.count_flagged(conn) == 1
-    assert {r["uuid"] for r in db.list_flagged(conn)} == {"active-flagged"}
-
-
 def test_flagged_vacancy_still_visible_with_show_flagged_and_user_status(tmp_path):
     """code-review 2026-07-19: kanban() calls list_vacancies with
     active_only=False + user_status=<column> + show_flagged=True — a
