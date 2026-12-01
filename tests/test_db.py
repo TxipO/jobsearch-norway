@@ -1076,3 +1076,22 @@ def test_delete_paths_keep_flagged_and_noted_rows(tmp_path):
     db.set_notes(conn, "expired-noted", "")
     assert db.delete_inactive(conn) == 1
     assert db.delete_expired_unreacted(conn) == 1
+
+
+def test_connect_uses_wal_and_backup_of_wal_db_is_consistent(tmp_path):
+    conn = _make_conn(tmp_path)
+    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    _insert_vacancy(conn, "wal-1")  # committed, possibly still only in the -wal file
+    dest = db.backup_db(tmp_path / "test.db", tmp_path / "bk")
+    import sqlite3
+    copy = sqlite3.connect(dest)
+    assert copy.execute("SELECT COUNT(*) FROM vacancies WHERE uuid = 'wal-1'").fetchone()[0] == 1
+    assert copy.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_connect_runs_schema_once_per_file(tmp_path, monkeypatch):
+    db.connect(tmp_path / "once.db").close()
+    calls = []
+    monkeypatch.setattr(db, "_apply_migrations", lambda c: calls.append(1))
+    db.connect(tmp_path / "once.db").close()
+    assert calls == []

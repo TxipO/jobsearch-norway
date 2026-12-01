@@ -123,6 +123,7 @@ def test_marker_migration_backfills_only_rows_with_user_typed_content(tmp_path):
     conn.commit()
     conn.close()
 
+    db._INITIALISED.clear()  # a fresh process: migrations run again
     conn = db.connect(path)
     marked = {r[0] for r in conn.execute("SELECT uuid FROM vacancies WHERE manually_added = 1")}
     assert marked == {"linkedin-typed-desc", "linkedin-typed-due"}
