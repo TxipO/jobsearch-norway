@@ -861,7 +861,12 @@ def _vacancy_filters(
         # application.
         clauses.append("(status = 'ACTIVE' OR user_status NOT IN ('new', 'interesting'))")
     if not show_excluded:
-        clauses.append("excluded = 0")
+        # Hard-blocking only hides untouched ("new") rows: a row the user has
+        # reacted to (interesting/applied/...) is their own record and must
+        # stay visible - in the kanban, which never sets show_excluded, and in
+        # the list - with its exclusion tag (live audit 2026-12-01: 3 applied
+        # and 2 interesting rows were invisible).
+        clauses.append("(excluded = 0 OR user_status != 'new')")
     if not show_flagged:
         clauses.append("flagged_at IS NULL")
     if user_status:

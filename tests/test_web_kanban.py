@@ -56,3 +56,15 @@ def test_kanban_hidden_line_absent_when_nothing_hidden(tmp_path, monkeypatch):
     conn = _setup(tmp_path, monkeypatch)
     _row(conn, "int-ok", "interesting")
     assert "приховано" not in _kanban_body()
+
+
+def test_kanban_shows_hard_blocked_rows_the_user_reacted_to(tmp_path, monkeypatch):
+    conn = _setup(tmp_path, monkeypatch)
+    _row(conn, "blocked-applied", "applied")
+    _row(conn, "blocked-interesting", "interesting")
+    for uuid in ("blocked-applied", "blocked-interesting"):
+        db.set_exclusion(conn, uuid, True, "krever fagbrev")
+
+    body = _kanban_body()
+    assert "Title blocked-applied" in body and "Title blocked-interesting" in body
+    assert "Недосяжно: krever fagbrev" in body

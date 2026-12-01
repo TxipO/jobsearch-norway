@@ -175,6 +175,18 @@ def test_excluded_hidden_by_default_but_counted(tmp_path):
     assert all(not r["excluded"] for r in visible)
 
 
+def test_excluded_rows_the_user_reacted_to_stay_visible(tmp_path):
+    conn = _make_conn(tmp_path)
+    for uuid, status in (("blocked-new", "new"), ("blocked-applied", "applied"), ("blocked-interesting", "interesting")):
+        _insert_vacancy(conn, uuid)
+        db.set_exclusion(conn, uuid, True, "test reason")
+        db.set_user_status(conn, uuid, status)
+
+    got = {r["uuid"] for r in db.list_vacancies(conn, active_only=False, user_status=["applied", "interesting", "new"])}
+    assert got == {"blocked-applied", "blocked-interesting"}
+    assert db.count_vacancies(conn, active_only=False, user_status=["applied", "interesting", "new"]) == 2
+
+
 def test_source_filter(tmp_path):
     conn = _make_conn(tmp_path)
     _insert_vacancy(conn, "nav-1")
