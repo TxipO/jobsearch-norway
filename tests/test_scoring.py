@@ -95,15 +95,23 @@ def test_geographically_remote_location_does_not_grant_remote_bonus():
     assert bd["remote_bonus"]["points"] == 0
 
 
-def test_hybrid_near_work_context_still_scores():
-    """The real signal survives: 'hybrid' next to an actual work-modality
-    word ('arbeidshverdag') — the exact boilerplate phrase copy-pasted
-    across dozens of Skatteetaten postings."""
-    _, bd = _score(
-        "Utvikler",
+def test_hybrid_work_boilerplate_does_not_score_as_remote_2026_12_01():
+    """Reverses the 2026-08 decision that kept "hybrid arbeidshverdag" & co: measured on
+    the 39 visible rows they fired for, only ~15% were remote roles, the rest the office-
+    benefit line (Skatteetaten/NAV "hybrid arbeidshverdag", "a flexible hybrid work model"
+    in a perks list). Each paid +15 and waived the relocation penalty."""
+    for body in (
         "Vi har en hybrid og fleksibel arbeidshverdag med mulighet for hjemmekontor noen dager.",
-    )
-    assert bd["remote_bonus"]["points"] > 0
+        "Fleksitid og hybrid arbeidsform.",
+        "We offer a flexible hybrid work model and a free gym.",
+        "Hybrid working arrangements are also available for certain positions.",
+        "Remote work allowed with prior coordination.",
+    ):
+        _, bd = _score("Utvikler", body)
+        assert bd["remote_bonus"]["points"] == 0, body
+    for body in ("This is a fully remote role.", "Vi jobber remote-first.", "100% hjemmekontor."):
+        _, bd = _score("Support", body)
+        assert bd["remote_bonus"]["points"] > 0, body
 
 
 def test_hybrid_title_shorthand_still_scores():
