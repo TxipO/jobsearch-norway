@@ -242,6 +242,13 @@ YEARS_EXPERIENCE_PATTERNS = [
     r"minimum \d+ år(s)? erfaring",
     r"\d+\+? år(s)? erfaring",
     r"\d+\+ years('? )?( of)? experience",
+    # 2026-12-01: the "+" above was mandatory, so "5 years of experience", "15 years’
+    # experience" (curly apostrophe), "5+ years of technical experience" and ranges
+    # ("6–9 years of experience", lower bound counts) were all missed. Capped at 15 years
+    # like the Norwegian word form: employer boilerplate ("75 years of experience") is
+    # nearly always a larger number; "over/more than N" is skipped in _firm_pattern_matches.
+    r"(?<![\d.,])\b(?:1[0-5]|[1-9])\+?(?:\s*(?:[-–—]|to)\s*\d{1,2}\+?)?\s*years?['’]?\s*(?:of\s+)?"
+    r"(?:[a-z/&-]+\s+){0,3}?experience",
     r"flere års erfaring",
     # 2026-11-03 flag (Forbrukertilsynet "IKT-drift", score_it 56): "minimum fem
     # års relevant arbeidserfaring innen nettverk" slipped past every form above -
@@ -460,14 +467,18 @@ NORWEGIAN_REQUIRED_PATTERNS = [
 # requirement keyword into its opposite. A window rather than the whole
 # clause so an unrelated "ikke" earlier in a long sentence doesn't hide a
 # real requirement.
-_NEGATION_RE = re.compile(r"\b(?:ikke|uten|ingen)\b")
+_NEGATION_RE = re.compile(r"\b(?:ikke|uten|ingen|not|without)\b")
 _NEGATION_WINDOW = 40
 # Employer self-description, not a requirement on the applicant: "Vi har
 # over 25 års erfaring", "med mer enn 30 års erfaring i bransjen".
-_EMPLOYER_BOILERPLATE_BEFORE_RE = re.compile(r"\bvi (?:har|hadde)\b[^.;]*$|\b(?:over|mer enn)\s*$")
+_EMPLOYER_BOILERPLATE_BEFORE_RE = re.compile(
+    r"\bvi (?:har|hadde)\b[^.;]*$|\bwe (?:have|had|['’]ve)\b[^.;]*$|\b(?:over|mer enn|more than)\s*$"
+)
 # An upper bound is the opposite of a requirement: "inntil tre års relevant
 # arbeidserfaring" (Look North Trainee), "maks 2 års erfaring".
-_YEARS_UPPER_BOUND_BEFORE_RE = re.compile(r"\b(?:inntil|opptil|maks(?:imalt|imum)?|under)\s*$")
+_YEARS_UPPER_BOUND_BEFORE_RE = re.compile(
+    r"\b(?:inntil|opptil|maks(?:imalt|imum)?|under|up to|less than|fewer than|no more than|at most)\s*$"
+)
 
 
 class _Clauses:

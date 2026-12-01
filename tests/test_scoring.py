@@ -1217,6 +1217,35 @@ def test_it_profile_penalises_only_five_plus_years_warehouse_keeps_any_mention()
         assert years(desc, "warehouse") == (-10, True), desc
 
 
+def test_english_years_requirement_forms_without_a_plus_sign():
+    """2026-12-01: the English pattern demanded a "+" ("5+ years"), so these slipped
+    past: plain "5 years of experience", the curly-apostrophe "15 years’ experience", an
+    adjective before "experience" and an en-dash range (lower bound counts)."""
+    def years(desc, profile="it"):
+        _, bd = _score("Servicedesk-medarbeider", desc, profile=profile)
+        return bd["senior_penalty"]["points"]
+
+    for desc in (
+        "You have minimum 5 years of experience in IT operations.",
+        "At least 15 years’ experience working with accounts.",
+        "5+ years of technical experience in software development.",
+        "6–9 years of experience.",
+        "You have 5 to 7 years of relevant experience.",
+    ):
+        assert years(desc) == -10, desc
+    assert years("You have 3 years of experience.") == 0          # below the IT threshold ...
+    assert years("You have 3 years of experience.", "warehouse") == -10  # ... but any mention counts in wh
+    for desc in (
+        "With over 75 years of experience we are a leading supplier.",
+        "We have 40 years of experience in the industry.",
+        "More than 20 years of experience in the market.",
+        "Up to 2 years of experience is fine for this trainee programme.",
+        "5 years of experience is a plus.",
+        "No more than 5 years of experience.",
+    ):
+        assert years(desc, "warehouse") == 0, desc
+
+
 def test_years_requirement_written_with_a_number_word_or_a_compound_erfaring():
     """2026-11-03 flag: Forbrukertilsynet 'IKT-drift' (score_it 56) required
     'minimum fem års relevant arbeidserfaring innen nettverk' - a number WORD and
