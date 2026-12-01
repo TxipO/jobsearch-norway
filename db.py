@@ -188,8 +188,16 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+# DB files already schema-initialised/migrated by this process: the web app
+# opens a connection per request and used to re-run executescript(SCHEMA) and
+# every migration check on each one.
+_INITIALISED: set[str] = set()
+
+
 def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    key = str(Path(db_path).resolve())
+    needs_init = key not in _INITIALISED or not Path(db_path).exists()
     # 30 s busy timeout (default 5 s): sync batches now commit as one big
     # transaction, so a status click or CLI sync next to the server must wait
     # for it instead of failing with "database is locked" (2026-10-20).
@@ -203,8 +211,14 @@ def connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
     conn.create_function(
         "ulower", 1, lambda s: s.lower() if isinstance(s, str) else s, deterministic=True,
     )
-    conn.executescript(SCHEMA)
-    _apply_migrations(conn)
+    # WAL: readers (web requests, /sync-status poll) no longer block on the
+    # sync's big write transaction. Persistent in the file; backup_db uses the
+    # sqlite backup API, which is WAL-safe.
+    conn.execute("PRAGMA journal_mode=WAL")
+    if needs_init:
+        conn.executescript(SCHEMA)
+        _apply_migrations(conn)
+        _INITIALISED.add(key)
     return conn
 
 
