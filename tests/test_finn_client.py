@@ -92,3 +92,15 @@ def test_sync_sums_the_reported_hit_count_from_digest_headers(tmp_path, monkeypa
     monkeypatch.setattr(finn_client, "fetch_digest_texts", lambda: texts)
     stats = finn_client.sync(conn)
     assert stats["reported"] == 12193 and stats["cards"] == 2
+
+
+def test_sync_reports_truncation_per_search(tmp_path, monkeypatch):
+    conn = db.connect(tmp_path / "t.db")
+    monkeypatch.setattr(finn_client, "_build_municipality_county_map", lambda: {})
+    card = "Selger\nNordspec AS, Laksevåg\nFlere detaljer: https://www.finn.no/111"
+    texts = [f"Du har 270 nye treff i søket: Norge\n{_digest(card)}",
+             f"Du har 1 nytt treff i søket: Vestland\n{_digest(card)}"]
+    monkeypatch.setattr(finn_client, "fetch_digest_texts", lambda: texts)
+    stats = finn_client.sync(conn)
+    assert stats["truncated"] == [{"search": "Norge", "cards": 1, "reported": 270}]
+    assert stats["reported"] == 271 and stats["cards"] == 2
