@@ -787,20 +787,6 @@ def count_flagged(conn: sqlite3.Connection) -> int:
     ).fetchone()[0]
 
 
-def list_flagged(conn: sqlite3.Connection) -> list[sqlite3.Row]:
-    """Oldest-flagged first — a manual review queue, not a display list.
-
-    Same `status = 'ACTIVE'` scope as count_flagged() — an inactive
-    vacancy's flag isn't worth reviewing (the listing itself is already
-    gone; whatever data issue prompted the flag doesn't need a code fix
-    for a row nobody can see anymore), and without this filter the review
-    queue and the UI's "N flagged" badge would silently disagree
-    (code-review 2026-07-19)."""
-    return conn.execute(
-        "SELECT * FROM vacancies WHERE status = 'ACTIVE' AND flagged_at IS NOT NULL ORDER BY flagged_at ASC"
-    ).fetchall()
-
-
 def iter_scorable_vacancies(conn: sqlite3.Connection, active_only: bool = True):
     where = "WHERE status = 'ACTIVE'" if active_only else ""
     return conn.execute(

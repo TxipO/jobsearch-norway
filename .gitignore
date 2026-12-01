@@ -32,3 +32,6 @@ profile/personal.json*
 profile/photo*
 # Generated CV/søknad docx are personal application artifacts, keep local.
 profile/generated/
+
+# Agent worktrees (local only).
+.claude/worktrees/
