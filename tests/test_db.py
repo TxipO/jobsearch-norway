@@ -1095,3 +1095,42 @@ def test_connect_runs_schema_once_per_file(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_apply_migrations", lambda c: calls.append(1))
     db.connect(tmp_path / "once.db").close()
     assert calls == []
+
+
+def test_delete_expired_unreacted_uses_nav_expires(tmp_path):
+    conn = _make_conn(tmp_path)
+    for uuid, source in (("nav-past", "nav"), ("nav-future", "nav"), ("nav-past-applied", "nav"), ("finn-past", "finn")):
+        _insert_vacancy(conn, uuid, source=source, application_due="Snarest")
+    conn.execute("UPDATE vacancies SET expires = '2020-01-01T00:00:00+01:00' WHERE uuid IN ('nav-past', 'nav-past-applied', 'finn-past')")
+    conn.execute("UPDATE vacancies SET expires = '2099-01-01T00:00:00+01:00' WHERE uuid = 'nav-future'")
+    conn.commit()
+    db.set_user_status(conn, "nav-past-applied", "applied")
+
+    assert db.delete_expired_unreacted(conn) == 1
+    left = {r[0] for r in conn.execute("SELECT uuid FROM vacancies")}
+    assert left == {"nav-future", "nav-past-applied", "finn-past"}
+
+
+def test_normalize_due_date_live_shapes():
+    n = db.normalize_due_date
+    assert n("30.11.26") == "2026-11-30"
+    assert n("22/9/2026") == "2026-09-22"
+    assert n("09/12/2026") == "2026-12-09"
+    assert n("09.des.2026") == "2026-12-09"
+    assert n("30. november 2026") == "2026-11-30"
+    assert n("18. september 2026") == "2026-09-18"
+    assert n("17.08.2026 kl 12.00") == "2026-08-17"
+    assert n("15.12.2026 (Soknader behandles fortlopende)") == "2026-12-15"
+    assert n("31.02.2026") is None  # impossible date
+    assert n("03.januar") is None  # no year
+    assert n("Snarest") is None
+
+
+def test_connect_backfills_due_sort_for_newly_parsable_shapes(tmp_path):
+    conn = _make_conn(tmp_path)
+    _insert_vacancy(conn, "old-shape", application_due="22/9/2026")
+    conn.execute("UPDATE vacancies SET application_due_sort = NULL")
+    conn.commit()
+    db._INITIALISED.clear()
+    row = db.connect(tmp_path / "test.db").execute("SELECT application_due_sort FROM vacancies").fetchone()
+    assert row[0] == "2026-09-22"
