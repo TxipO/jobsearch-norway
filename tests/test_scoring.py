@@ -1357,3 +1357,21 @@ def test_source_tie_break_lists_facebook_and_nuu_after_every_feed_source():
     feeds = ("nav", "jobbnorge", "easycruit", "finn", "linkedin", "work.ua", "manual")
     for low in ("facebook", "nuu"):
         assert low in prio and all(prio[low] > prio[s] for s in feeds), low
+
+
+def test_it_profile_context_bonuses_need_at_least_one_it_keyword_2026_12_01():
+    """20 of the IT top 40 were rows with NO IT keyword, riding base + a quarter of the context
+    bonuses (location, remote, English, entry-level). With zero IT match they get none; one weak
+    IT keyword still keeps the old quarter."""
+    body = "<p>We are a junior-friendly team. This is a fully remote role.</p>"
+    s_none, bd = _score("Business Trainee", body, municipal="Sogndal", county="Vestland", language="en",
+                        profile="it")
+    assert bd["track_it_support"]["matched"] == []
+    assert bd["context_gate"]["matched"] and s_none == 10  # base only, every context point removed
+    s_weak, bd = _score("Business Trainee", body.replace("remote role.", "remote role. Brukerstøtte."),
+                        municipal="Sogndal", county="Vestland", language="en", profile="it")
+    assert bd["track_it_support"]["matched"] == ["brukerstøtte"]
+    assert s_weak > 10 + 8  # 8 keyword points + a quarter of the 52 context points
+    # warehouse profile is untouched by this rule
+    s_wh, bd = _score("Business Trainee", body, municipal="Sogndal", county="Vestland", language="en")
+    assert s_wh > s_none

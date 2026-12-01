@@ -1278,7 +1278,13 @@ def _score_profiles(
                 or entry_hits >= 2
             )
             relevant = entry_relevant or (category_bonus > 0 and not _PROFESSIONAL_TITLE_RE.search(title_l))
-        gate_points = 0 if relevant else -(round(context_points * (1 - CONTEXT_GATE_FACTOR)) + max(category_bonus, 0))
+        # IT profile with NOT ONE IT keyword (and no NAV IT-operations tag): the context bonuses
+        # (location/remote/English/entry-level) are worth nothing at all, not a quarter
+        # (2026-12-01): 20 of the IT top 40 were such rows ("Business Trainees", "Junior
+        # Roofer", barnehage ads) sitting at 17-22 on base + a quarter of ~50 context points.
+        no_it_signal = is_it and not it_kw and not nav_it_ops
+        gate_factor = 0 if no_it_signal else CONTEXT_GATE_FACTOR
+        gate_points = 0 if relevant else -(round(context_points * (1 - gate_factor)) + max(category_bonus, 0))
 
         # Key order is the stored JSON's key order - keep it as it always was.
         breakdown = {
