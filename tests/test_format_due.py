@@ -2,7 +2,7 @@
 (surveyed live 2026-08-08) to dd.mm.yyyy — user-requested after the mixed
 formats sitting side by side in the list read as messy."""
 
-from web.app import format_due
+from web.app import days_until, format_due
 
 
 def test_iso_with_time_component():
@@ -36,3 +36,10 @@ def test_free_text_passes_through_unchanged():
 def test_none_and_empty():
     assert format_due(None) is None
     assert format_due("") is None
+
+
+def test_days_until_uses_oslo_today(monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    oslo_today = datetime.now(ZoneInfo("Europe/Oslo")).date().isoformat()
+    assert days_until(oslo_today) == 0

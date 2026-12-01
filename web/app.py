@@ -200,7 +200,7 @@ def days_until(value: str | None) -> int | None:
         due = datetime.strptime(value[:10], "%Y-%m-%d").date()
     except ValueError:
         return None
-    return (due - datetime.now().date()).days
+    return (due - datetime.now(ZoneInfo("Europe/Oslo")).date()).days
 
 
 templates.env.filters["days_until"] = days_until
@@ -796,8 +796,16 @@ def add_vacancy_submit(
     link: str = Form(""), title: str = Form(...), business_name: str = Form(""),
     municipal: str = Form(""), county: str = Form(""), description: str = Form(""),
     application_due: str = Form(""), user_status: str = Form("new"),
+    request: Request = None,  # last + defaulted so direct calls (tests) keep working
 ):
     conn = get_conn()
+    if not title.strip():
+        values = {"link": link, "title": title, "business_name": business_name, "municipal": municipal,
+                  "county": county, "description": description, "application_due": application_due}
+        return templates.TemplateResponse(
+            request, "add_vacancy.html",
+            {"score_profile": get_score_profile(conn), "values": values, "error": "Назва вакансії обов'язкова."},
+        )
     link = link.strip()
     job_id_match = LINKEDIN_JOB_VIEW_URL_RE.search(link) if link else None
     if job_id_match:
