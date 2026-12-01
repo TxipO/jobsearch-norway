@@ -59,7 +59,11 @@ IT_WEAK_CONTEXT_KEYWORDS = {"windows", "microsoft 365", "office 365", "feilsøki
 # utvikle teknologi…" 29 -> field service, "Elkjøp … Service Advisor", "Kristiania
 # søker eksamensvakter"); paired with "feilsøking" it still reached the relevance
 # bar. It counts again with any other IT keyword, or when the TITLE names it.
-IT_ALONE_ZERO_KEYWORDS = {"feilsøking", "troubleshooting", "teknisk support"}
+# 2026-12-01: the other weak-context words (windows, microsoft 365, office 365) join
+# the set. Measured on 35 visible rows whose ONLY IT keyword was one of them: barnehage /
+# skole / kultur / administrasjon ads ("Microsoft 365" in a skills list) scored 18-23 in
+# the IT profile, and "Electrical Shift Technician" (troubleshooting + windows) 36.
+IT_ALONE_ZERO_KEYWORDS = {"teknisk support"} | IT_WEAK_CONTEXT_KEYWORDS
 # Jobbnorge's application-form boilerplate ("anbefaler vi at du tar kontakt med
 # teknisk support hos Grade Jobbnorge", and the "i forbindelse med utfylling av
 # søknaden" variant): the technical support of the portal, not of the job.
