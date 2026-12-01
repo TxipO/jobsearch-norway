@@ -796,8 +796,21 @@ FORMAL_QUALIFICATION_RE = re.compile(
 # has.
 FORMAL_QUALIFICATION_IT_FIELD_RE = re.compile(
     r"\bit\b|informatikk|datateknikk|datateknologi|informasjonsteknologi|"
-    r"\bcyber|informasjonssikkerhet|informasjonssystem|computer science|\bsoftware\b"
+    r"\bcyber|informasjonssikkerhet|informasjonssystem|computer science|\bsoftware\b|"
+    # "ikt" added 2026-12-01 ("ikt fagbrev", "ikt-utdanning"): Sykehuspartner's IKT-konsulent
+    # asked for "generelt god ikt kunnskap, gjerne ikt fagbrev" and took -35.
+    r"\bikt\b"
 )
+# A clause that names a degree only to say how a FOREIGN one is approved or which language test
+# applies is not a degree requirement (2026-12-01): "høyere utdanning gjennomført utenfor Norge
+# må være offentlig godkjent og dokumentert av NOKUT eller Direktoratet for høyere utdanning og
+# kompetanse", "må ha bestått minimum norskprøve B1 (B2 for bachelor)".
+_FORMAL_QUALIFICATION_NOT_A_REQUIREMENT_RE = re.compile(
+    r"\bnokut\b|\bhk-?dir\b|direktoratet for h(?:øyere|øgare) utdanning|offentlig godkjent og dokumentert|"
+    r"\bnorskprøve|\bspråkprøve|\bbergenstest"
+)
+# "..., gjerne X" / ", helst X" names X as a wish: the qualification sits in an optional tail.
+_FORMAL_QUALIFICATION_WISH_BEFORE_RE = re.compile(r",\s*(?:gjerne|helst|fortrinnsvis|ideelt sett|primært)\b[^,]*$")
 FORMAL_QUALIFICATION_PENALTY = -35
 
 # Catches roles that don't title themselves as a developer (dev_title_penalty
@@ -818,9 +831,14 @@ def _has_unmet_formal_qualification(text: str, clauses: _Clauses | None = None) 
     if clauses is None:
         clauses = _Clauses(text)
     for clause, in_required_section in clauses.get():
-        if not FORMAL_QUALIFICATION_RE.search(clause):
+        m = FORMAL_QUALIFICATION_RE.search(clause)
+        if not m:
             continue
         if FORMAL_QUALIFICATION_IT_FIELD_RE.search(clause):
+            continue
+        if _FORMAL_QUALIFICATION_NOT_A_REQUIREMENT_RE.search(clause):
+            continue
+        if _FORMAL_QUALIFICATION_WISH_BEFORE_RE.search(clause[:m.start()]):
             continue
         if has_optional_marker(clause):
             continue
