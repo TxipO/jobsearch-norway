@@ -121,6 +121,8 @@ GENERAL_ENTRY_KEYWORDS = [
     "ekstrahjelp", "sommerjobb", "montør", "vaktmester",
     "teknisk service", "customer service", "warehouse",
     "produksjonsmedarbeider", "produksjonsarbeider", "prosessoperatør",
+    # Nynorsk twins (2026-12-01): "Produksjonsmedarbeidar" matched nothing.
+    "produksjonsmedarbeidar", "produksjonsarbeidar", "lagermedarbeidar",
     "maskinoperatør", "lagerarbeid", "logistikkoperatør",
     "terminalarbeid", "pakkeri",
 ]
@@ -1105,6 +1107,12 @@ def _score_profiles(
     # permanent decision (see jobsearch-norway-profile memory), independent
     # of which profile is active.
     entry_hits, entry_kw = _count_keyword_hits(text, GENERAL_ENTRY_KEYWORDS)
+    # The customer-service words count only next to a real warehouse/production keyword
+    # (2026-12-01): ~5% precision on rows where they were the ONLY warehouse match - NAV
+    # retail/cafe/call-centre ads ("kundeservice" 258, "kundebehandling" 152 of the 608 such
+    # rows measured 2026-10-18). Same rule as IT_ALONE_ZERO_KEYWORDS.
+    if entry_kw and all(kw in ENTRY_TITLE_EXEMPT_KEYWORDS for kw in entry_kw):
+        entry_hits, entry_kw = 0, []
     # Title match counts double and opens relevance - except the customer-service
     # words (ENTRY_TITLE_EXEMPT_KEYWORDS).
     entry_kw_in_title = sum(1 for kw in entry_kw if kw in title_l and kw not in ENTRY_TITLE_EXEMPT_KEYWORDS)
