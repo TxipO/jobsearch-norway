@@ -911,3 +911,13 @@ EasyCruit імпортував CV з дефектами: період без п�
 
 ### Статус
 подано 2026-11-26.
+
+---
+
+## 2026-11-26 — Experis (клієнт на Lysaker), «IT-supportkonsulent – Servicedesk og Onsite» (букмол, finn.no, 1794 симв.)
+
+**Вакансія:** finn.no/481600506 · **uuid:** `finn-481600506` · **оцінка:** IT 63 · Осло
+Обов'язкова вимога `Dokumentert erfaring med AI og/eller automatisering` + прохання `Beskriv gjerne i søknaden hvordan du har brukt AI eller automatisering i praksis` → свідомий виняток з §5.6 («посилання несе деталі»): по реченню, що робить кожен застосунок (формулювання з погодженого Solution Seeker). «Minst ett av områdene … AV eller GitHub» закрито двічі. Без правок. Дев'ята точка експерименту.
+
+### Статус
+подано 2026-11-26.
