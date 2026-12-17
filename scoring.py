@@ -9,8 +9,10 @@ matching entry there.
 """
 
 import functools
+import hashlib
 import json
 import re
+from pathlib import Path
 
 from db import strip_html
 from hard_blocks import REQUIREMENT_VERB_RE, has_optional_marker, iter_requirement_clauses
@@ -1545,16 +1547,66 @@ def rescore_one(conn, uuid: str) -> dict | None:
     )
     db.set_score(conn, uuid, score, breakdown)
     db.set_score_it(conn, uuid, score_it, breakdown_it)
+    db.forget_rescore_cache(conn, uuid)  # its own verdict there may be stale now
 
     return {"score": score, "score_it": score_it, "excluded": is_excluded, "exclusion_reason": reason}
 
 
-def rescore_all(conn) -> dict:
+# Modules whose code decides rescore_all's per-row results: scoring and
+# hard_blocks themselves, textnorm (normalize_text), db (strip_html) and
+# jobbnorge_client (_parse_extent_percent). Whole files are hashed on purpose:
+# any edit to them - a keyword, a regex, a threshold - invalidates every cached
+# row, at the cost of one full rescore after an unrelated db.py change.
+_RESCORE_CODE_MODULES = ("scoring", "hard_blocks", "textnorm", "db", "jobbnorge_client")
+
+
+@functools.lru_cache(maxsize=None)
+def _rescore_code_fingerprint() -> str:
+    import sys
+    import db  # noqa: F401  (make sure every listed module is loaded)
+    import hard_blocks  # noqa: F401
+    import jobbnorge_client  # noqa: F401
+    import textnorm  # noqa: F401
+
+    h = hashlib.sha256(sys.version.encode())  # unicodedata/re behaviour
+    for name in _RESCORE_CODE_MODULES:
+        h.update(name.encode())
+        h.update(Path(sys.modules[name].__file__).read_bytes())
+    return h.hexdigest()
+
+
+def _rescore_input_hash(fingerprint: str, row, description: str | None, language: str | None) -> str:
+    """Every value the row's own scoring work reads (description and language
+    AFTER borrowing), plus the code fingerprint."""
+    payload = json.dumps(
+        [fingerprint, row["title"], description, row["municipal"], row["county"], language,
+         row["occupation_categories"], row["extent"], row["engagement_type"]],
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _rescore_output_hash(score, breakdown_json, score_it, breakdown_it_json) -> str:
+    """Ties a cache entry to the exact score columns it was computed with, so
+    a row whose scores were written by anything else (rescore_one, a manual
+    edit, a restored backup) is recomputed instead of trusted."""
+    payload = json.dumps([score, breakdown_json, score_it, breakdown_it_json], ensure_ascii=False)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def rescore_all(conn, use_cache: bool = True) -> dict:
+    """Rescores every ACTIVE row. `use_cache=False` recomputes every row even
+    when its inputs and the scoring code are unchanged (the results are the
+    same either way; for checking exactly that)."""
     import db
     from hard_blocks import check_exclusion
     from jobbnorge_client import _parse_extent_percent
 
     rows = db.iter_scorable_vacancies(conn)
+    fingerprint = _rescore_code_fingerprint()
+    cache = db.load_rescore_cache(conn) if use_cache else {}
+    cache_entries: list[tuple] = []
+    recomputed = 0
     lender_lookup = _build_description_lender_lookup(rows)
     # Rows hidden as a cross-source "Дублікат" going into this pass. Read
     # BEFORE the loop: the loop resets every row's exclusion to its own
@@ -1619,6 +1671,39 @@ def rescore_all(conn) -> dict:
             if language is not None:
                 borrowed_updates.append((description, row["description_borrowed_from"], language, row["uuid"]))
 
+        # Everything from here to the score_updates append is a pure function
+        # of these inputs and the scoring code (_rescore_input_hash). A row
+        # whose inputs and code are unchanged since the last pass reuses that
+        # pass's results instead of re-running ~4 ms of regex work.
+        input_hash = _rescore_input_hash(fingerprint, row, description, language)
+        hit = cache.get(row["uuid"]) if use_cache else None
+        if (
+            hit is not None and hit[0] == input_hash
+            and hit[1] == _rescore_output_hash(
+                row["score"], row["score_breakdown"], row["score_it"], row["score_it_breakdown"],
+            )
+        ):
+            extent_pct, salary, salary_min, cached_excluded, reason = hit[2:]
+            is_excluded = bool(cached_excluded)
+            if extent_pct != row["extent_percent"]:
+                extent_updates.append((extent_pct, row["uuid"]))
+            if salary != row["salary_text"] or salary_min != row["salary_min"]:
+                salary_updates.append((salary, salary_min, row["uuid"]))
+            if is_excluded:
+                excluded_count += 1
+            score, score_it = row["score"], row["score_it"]
+            score_updates.append((
+                1 if is_excluded else 0, reason,
+                score, row["score_breakdown"], score_it, row["score_it_breakdown"], row["uuid"],
+            ))
+            all_candidates.append({
+                "uuid": row["uuid"], "score": score, "score_it": score_it, "source": row["source"],
+                "key": _dedup_key(row["business_name"], row["title"], row["municipal"]),
+                "excluded": is_excluded, "reason": reason, "user_status": row["user_status"],
+            })
+            continue
+        recomputed += 1
+
         plain_description = strip_html(description)
 
         # Recomputed for every row on every pass (both sources — NAV never
@@ -1658,11 +1743,17 @@ def rescore_all(conn) -> dict:
             row["occupation_categories"], extent_percent=extent_pct,
             engagement_type=row["engagement_type"], plain_description=plain_description,
         )
+        breakdown_json = json.dumps(breakdown, ensure_ascii=False)
+        breakdown_it_json = json.dumps(breakdown_it, ensure_ascii=False)
         score_updates.append((
             1 if is_excluded else 0, reason,
-            score, json.dumps(breakdown, ensure_ascii=False),
-            score_it, json.dumps(breakdown_it, ensure_ascii=False),
+            score, breakdown_json,
+            score_it, breakdown_it_json,
             row["uuid"],
+        ))
+        cache_entries.append((
+            row["uuid"], input_hash, _rescore_output_hash(score, breakdown_json, score_it, breakdown_it_json),
+            extent_pct, salary, salary_min, 1 if is_excluded else 0, reason,
         ))
 
         all_candidates.append({
@@ -1672,6 +1763,9 @@ def rescore_all(conn) -> dict:
         })
 
     db.apply_rescore_batch(conn, borrowed_updates, extent_updates, salary_updates, score_updates)
+    # After the score writes: a crash between the two leaves rows without a
+    # cache entry (recomputed next pass), never an entry without its scores.
+    db.save_rescore_cache(conn, cache_entries)
 
     user_status_synced = _propagate_user_status_across_group(conn, all_candidates)
     excluded_count += _propagate_hard_blocks_across_group(conn, all_candidates)
@@ -1683,7 +1777,10 @@ def rescore_all(conn) -> dict:
     excluded_count += duplicates_excluded
     excluded_count += _keep_orphaned_duplicate_exclusions(conn, all_candidates, previously_duplicate)
 
-    return {"scored": len(rows), "excluded": excluded_count, "user_status_synced": user_status_synced}
+    return {
+        "scored": len(rows), "recomputed": recomputed,
+        "excluded": excluded_count, "user_status_synced": user_status_synced,
+    }
 
 
 def _is_unambiguous_twin_set(sources: list[str]) -> bool:

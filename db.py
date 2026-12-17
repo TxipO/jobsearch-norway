@@ -68,6 +68,23 @@ CREATE TABLE IF NOT EXISTS dismissed_vacancies (
     uuid TEXT PRIMARY KEY,
     dismissed_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- scoring.rescore_all's per-row memo (2026-12-17): input_hash covers every
+-- input of the row's own scoring work plus a fingerprint of the scoring code,
+-- output_hash the score/breakdown columns that work wrote. The row's OWN
+-- hard-block verdict is kept here because vacancies.excluded is rewritten by
+-- the propagation/dedup passes afterwards. Pure cache: dropping the table
+-- only costs one full rescore.
+CREATE TABLE IF NOT EXISTS rescore_cache (
+    uuid TEXT PRIMARY KEY,
+    input_hash TEXT NOT NULL,
+    output_hash TEXT NOT NULL,
+    extent_percent INTEGER,
+    salary_text TEXT,
+    salary_min INTEGER,
+    excluded INTEGER NOT NULL,
+    exclusion_reason TEXT
+);
 """
 
 # Columns added after the initial schema — kept as an ALTER-based migration list
@@ -357,7 +374,14 @@ def upsert_active_vacancy(conn: sqlite3.Connection, uuid: str, status: str, ad: 
     employer = ad.get("employer") or {}
     work_locations = ad.get("workLocations") or [{}]
     location = work_locations[0] if work_locations else {}
-    language = detect_language(ad.get("description"))
+    # Same rule as upsert_vacancy_row: re-detect only a new or changed text.
+    # NAV re-sends ~400-700 already-held ads per sync and langdetect costs
+    # ~10 ms each, on the thread that also consumes the detail fetches
+    # (2026-12-17: 1 000 re-sent ads = 10.2 s, 0.6 s with this).
+    language = (
+        _language_if_description_unchanged(conn, uuid, ad.get("description"))
+        or detect_language(ad.get("description"))
+    )
     conn.execute(
         """
         INSERT INTO vacancies (
@@ -772,6 +796,38 @@ def apply_rescore_batch(
     conn.commit()
 
 
+def load_rescore_cache(conn: sqlite3.Connection) -> dict[str, tuple]:
+    """uuid -> (input_hash, output_hash, extent_percent, salary_text,
+    salary_min, excluded, exclusion_reason); see the rescore_cache table."""
+    return {
+        r[0]: tuple(r[1:]) for r in conn.execute(
+            "SELECT uuid, input_hash, output_hash, extent_percent, salary_text, salary_min, "
+            "excluded, exclusion_reason FROM rescore_cache"
+        )
+    }
+
+
+def save_rescore_cache(conn: sqlite3.Connection, entries: list[tuple]) -> None:
+    """Upserts (uuid, input_hash, output_hash, extent_percent, salary_text,
+    salary_min, excluded, exclusion_reason) rows and drops entries of rows that
+    are no longer ACTIVE (deleted or inactive rows are never rescored, so their
+    entries would only grow the table)."""
+    conn.executemany(
+        "INSERT OR REPLACE INTO rescore_cache (uuid, input_hash, output_hash, extent_percent, "
+        "salary_text, salary_min, excluded, exclusion_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        entries,
+    )
+    conn.execute(
+        "DELETE FROM rescore_cache WHERE uuid NOT IN (SELECT uuid FROM vacancies WHERE status = 'ACTIVE')"
+    )
+    conn.commit()
+
+
+def forget_rescore_cache(conn: sqlite3.Connection, uuid: str) -> None:
+    conn.execute("DELETE FROM rescore_cache WHERE uuid = ?", (uuid,))
+    conn.commit()
+
+
 def count_excluded(conn: sqlite3.Connection) -> int:
     return conn.execute(
         "SELECT COUNT(*) FROM vacancies WHERE status = 'ACTIVE' AND excluded = 1"
@@ -808,7 +864,8 @@ def iter_scorable_vacancies(conn: sqlite3.Connection, active_only: bool = True):
     return conn.execute(
         f"SELECT uuid, title, description, municipal, county, language, extent_percent, extent, "
         f"salary_text, salary_min, business_name, source, description_borrowed_from, user_status, "
-        f"occupation_categories, engagement_type FROM vacancies {where} ORDER BY uuid"
+        f"occupation_categories, engagement_type, score, score_breakdown, score_it, score_it_breakdown "
+        f"FROM vacancies {where} ORDER BY uuid"
     ).fetchall()
 
 
