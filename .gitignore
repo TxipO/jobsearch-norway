@@ -30,6 +30,8 @@ profile/personal.json*
 # either — caught live 2026-08-21: an untracked profile/photo.jpg.bak sat
 # right next to this rule, which only matched the exact filename.
 profile/photo*
+# Personal profile and letter notes: local only, never in git.
+profile/*.md*
 # Generated CV/søknad docx are personal application artifacts, keep local.
 profile/generated/
 

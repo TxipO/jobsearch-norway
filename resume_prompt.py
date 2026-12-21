@@ -205,6 +205,12 @@ DESCRIPTION_START = "<<<VACANCY_DESCRIPTION"
 DESCRIPTION_END = "VACANCY_DESCRIPTION>>>"
 
 
+MISSING_PROFILE_NOTE = (
+    "(файлу profile/profile.md немає. Не вигадуй фактів про кандидата: "
+    "попроси прикріпити CV або створити profile/profile.md.)"
+)
+
+
 def _candidate_profile_section(slug: str) -> str:
     """Prefers the specific CV placed for this vacancy (via the place-cv
     skill/place_cv.py) over the generic profile.md — user-requested
@@ -237,13 +243,14 @@ def _candidate_profile_section(slug: str) -> str:
                 "єдине джерело фактів; НЕ згадуй нічого поза цим текстом) ===\n"
                 f"{cv_text}"
             )
-    profile = (PROFILE_DIR / "profile.md").read_text(encoding="utf-8")
+    # profile.md is gitignored (personal), so a fresh checkout has none.
+    profile_path = PROFILE_DIR / "profile.md"
+    profile = profile_path.read_text(encoding="utf-8") if profile_path.exists() else MISSING_PROFILE_NOTE
     return f"=== ПРОФІЛЬ КАНДИДАТА (єдине джерело фактів) ===\n{profile}{_private_profile_facts()}"
 
 
-# Facts moved out of the public profile.md into gitignored personal.json
-# (2026-10-05): exact home village, household, residence status. profile.md
-# now carries `<home_village>` etc. as placeholders, so the prompt has to
+# Facts kept in personal.json rather than profile.md (2026-10-05). profile.md
+# carries `<home_village>` etc. as placeholders, so the prompt has to
 # re-supply the real values or the søknad would lose them.
 PRIVATE_PROFILE_FIELDS = (
     ("home_village", "home_village (підставляй замість <home_village> у профілі)"),

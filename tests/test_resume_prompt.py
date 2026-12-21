@@ -3,8 +3,19 @@
 instructs Norwegian output and the NO-specific JSON_SPEC/generate_documents
 invocation, not just a copy of the English one."""
 
+import pytest
+
 import resume_prompt
 from resume_prompt import build_resume_prompt
+
+
+@pytest.fixture(autouse=True)
+def synthetic_profile(tmp_path_factory, monkeypatch):
+    """profile/profile.md is personal and gitignored: every test here reads a
+    made-up one. Tests that need other content patch PROFILE_DIR again."""
+    d = tmp_path_factory.mktemp("profile")
+    (d / "profile.md").write_text("Test Testesen, made-up profile facts.", encoding="utf-8")
+    monkeypatch.setattr(resume_prompt, "PROFILE_DIR", d)
 
 
 def _prompt(lang="en"):
@@ -170,3 +181,9 @@ def test_profile_md_fallback_without_personal_json_has_no_private_section(tmp_pa
     monkeypatch.setattr(resume_prompt, "PROFILE_DIR", tmp_path)
     (tmp_path / "profile.md").write_text("Generic profile facts.", encoding="utf-8")
     assert "ПРИВАТНІ ФАКТИ ПРОФІЛЮ" not in _prompt("en")
+
+
+def test_missing_profile_md_tells_the_model_not_to_invent_facts(tmp_path, monkeypatch):
+    """A fresh checkout has no profile.md: the prompt must still build."""
+    monkeypatch.setattr(resume_prompt, "PROFILE_DIR", tmp_path)
+    assert resume_prompt.MISSING_PROFILE_NOTE in _prompt("en")
