@@ -73,7 +73,7 @@ def _install_feed(monkeypatch, pages):
         payload = {"id": page_id, "items": page["items"], "next_id": page.get("next_id")}
         return _Resp(200, payload, etag=etag)
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.setattr(nav_client, "get_token", lambda: "tok")
     return requested
 
@@ -212,7 +212,7 @@ def test_idle_sync_reports_unchanged_not_updated(tmp_path, monkeypatch):
         if "/feedentry/" in url:
             return _Resp(200, {"ad_content": {"title": "Ad v2", "description": "d"}})
         return _Resp(200, {"id": "p1", "items": [_entry("a")], "next_id": None})
-    monkeypatch.setattr(nav_client.requests, "get", changed_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", changed_get)
     changed = nav_client.sync(conn)
     assert (changed["updated"], changed["unchanged"]) == (1, 0)
 
@@ -229,7 +229,7 @@ def _install_flaky_feed(monkeypatch, pages, failing, exc_factory):
         page = pages[page_id]
         return _Resp(200, {"id": page_id, "items": page["items"], "next_id": page.get("next_id")})
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.setattr(nav_client, "get_token", lambda: "tok")
 
 
@@ -298,7 +298,7 @@ def test_detail_without_content_is_a_skip_and_the_cursor_advances(tmp_path, monk
         return _Resp(200, {"id": page_id, "items": pages[page_id]["items"],
                            "next_id": pages[page_id].get("next_id")})
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.setattr(nav_client, "get_token", lambda: "tok")
     conn = db.connect(tmp_path / "t.db")
     db.set_state(conn, nav_client.CURSOR_KEY, "p1")
@@ -433,7 +433,7 @@ def test_breaker_stops_the_page_after_consecutive_failures(tmp_path, monkeypatch
         return _Resp(200, {"id": page_id, "items": pages[page_id]["items"],
                            "next_id": pages[page_id].get("next_id")})
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.setattr(nav_client, "get_token", lambda: "tok")
     monkeypatch.setattr(nav_client, "DETAIL_FETCH_WORKERS", 1)
     conn = db.connect(tmp_path / "t.db")
@@ -486,7 +486,7 @@ def _feed_server(monkeypatch, behaviours):
             return _real_resp(200, {"ad_content": {"title": "Ad", "description": "d"}})
         return behaviours.pop(0)()
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.delenv("NAV_FEED_TOKEN", raising=False)
     return log
 
@@ -578,7 +578,7 @@ def test_held_page_does_not_refetch_ads_that_were_already_handled(tmp_path, monk
         return _Resp(200, {"id": page_id, "items": pages[page_id]["items"],
                            "next_id": pages[page_id].get("next_id")})
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.setattr(nav_client, "get_token", lambda: "tok")
     conn = db.connect(tmp_path / "t.db")
     db.set_state(conn, nav_client.CURSOR_KEY, "p1")
@@ -606,7 +606,7 @@ def test_changed_sist_endret_is_fetched_again(tmp_path, monkeypatch):
             return _Resp(200, {"ad_content": {"title": "Ad", "description": "d"}})
         return _Resp(200, {"id": "p1", "items": pages["p1"]["items"], "next_id": None})
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.setattr(nav_client, "get_token", lambda: "tok")
     conn = db.connect(tmp_path / "t.db")
     db.set_state(conn, nav_client.CURSOR_KEY, "p1")
@@ -663,7 +663,7 @@ def test_detail_401_with_a_stale_token_refreshes_once_and_retries(tmp_path, monk
         def raise_for_status(self):
             raise nav_client.requests.HTTPError("401", response=_real_resp(401))
 
-    monkeypatch.setattr(nav_client.requests, "get", fake_get)
+    monkeypatch.setattr(nav_client.http_pool, "get", fake_get)
     monkeypatch.delenv("NAV_FEED_TOKEN", raising=False)
     conn = db.connect(tmp_path / "t.db")
     db.set_state(conn, nav_client.CURSOR_KEY, "p1")
@@ -754,6 +754,6 @@ def test_empty_public_token_body_raises_value_error(monkeypatch):
 
 
 def test_non_object_detail_json_raises_value_error(monkeypatch):
-    monkeypatch.setattr(nav_client.requests, "get", lambda *a, **kw: _Resp(200, ["not", "a", "dict"]))
+    monkeypatch.setattr(nav_client.http_pool, "get", lambda *a, **kw: _Resp(200, ["not", "a", "dict"]))
     with pytest.raises(ValueError):
         nav_client._fetch_ad_detail(nav_client._Token("tok"), "u1")

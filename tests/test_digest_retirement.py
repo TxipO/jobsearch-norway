@@ -317,8 +317,8 @@ def test_fetch_all_jobs_marks_complete_only_when_pagination_ends(monkeypatch):
         def json(self): return self._p
 
     pages = [[{"id": 1}] * jc.PAGE_SIZE, [{"id": 2}]]
-    monkeypatch.setattr(jc.requests, "get", lambda *a, **k: R(pages.pop(0)))
+    monkeypatch.setattr(jc.http_pool, "get", lambda *a, **k: R(pages.pop(0)))
     assert jc.fetch_all_jobs().complete is True
 
-    monkeypatch.setattr(jc.requests, "get", lambda *a, **k: R([{"id": 1}] * jc.PAGE_SIZE))
+    monkeypatch.setattr(jc.http_pool, "get", lambda *a, **k: R([{"id": 1}] * jc.PAGE_SIZE))
     assert jc.fetch_all_jobs().complete is False  # MAX_PAGES cap

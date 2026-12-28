@@ -21,6 +21,7 @@ import time
 
 import requests
 
+import http_pool
 from db import (
     mark_description_fetch_attempted,
     rows_needing_full_description,
@@ -129,7 +130,7 @@ def _extract_text_from_components(components) -> str:
 
 def fetch_full_description(job_id) -> str | None:
     try:
-        resp = requests.get(DETAIL_URL, params={"jobId": job_id, "languageId": 1}, timeout=20)
+        resp = http_pool.get(DETAIL_URL, params={"jobId": job_id, "languageId": 1}, timeout=20)
         resp.raise_for_status()
         data = resp.json()
     except (requests.RequestException, ValueError):
@@ -255,7 +256,7 @@ def fetch_all_jobs() -> JobSnapshot:
     jobs = JobSnapshot()
     page = 1
     while True:
-        resp = requests.get(
+        resp = http_pool.get(
             f"{BASE_URL}/v1/Jobs",
             params={"results": PAGE_SIZE, "page": page, "language": 1},
             timeout=30,

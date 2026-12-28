@@ -24,6 +24,7 @@ import db
 import easycruit_client
 import finn_client
 import health
+import http_pool
 import jobbnorge_client
 import linkedin_client
 import nav_client
@@ -662,6 +663,7 @@ def _run_sync() -> dict:
         logger.exception("DB backup failed")
         backup_failed = _error_text(e)
 
+    http_pool.close_idle()
     conn = get_conn()
     # Read before overwriting: this becomes the "new since" watermark for the
     # index page. Must be UTC, not "at" (local display time) — first_seen_at
