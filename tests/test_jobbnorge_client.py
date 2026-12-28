@@ -109,7 +109,7 @@ def test_fetch_full_description_tolerates_non_dict_json(monkeypatch):
     """A list/str JSON body made data.get raise AttributeError and abort the
     whole backfill loop (2026-10-05)."""
     for payload in ([1, 2], "oops", None):
-        monkeypatch.setattr(jc.requests, "get", lambda *a, _p=payload, **k: _R(payload=_p))
+        monkeypatch.setattr(jc.http_pool, "get", lambda *a, _p=payload, **k: _R(payload=_p))
         assert jc.fetch_full_description(1) is None
 
 
@@ -123,7 +123,7 @@ def test_fetch_all_jobs_caps_pages_if_api_ignores_page_param(monkeypatch, caplog
         calls.append(params["page"])
         return _R(payload=full_page)
 
-    monkeypatch.setattr(jc.requests, "get", fake_get)
+    monkeypatch.setattr(jc.http_pool, "get", fake_get)
     with caplog.at_level("WARNING"):
         jobs = jc.fetch_all_jobs()
 

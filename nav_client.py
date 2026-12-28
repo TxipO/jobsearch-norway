@@ -7,6 +7,7 @@ import threading
 
 import requests
 
+import http_pool
 from db import get_state, set_state, upsert_active_vacancy, mark_status
 
 logger = logging.getLogger(__name__)
@@ -91,7 +92,7 @@ def _get_with_retry(url: str, headers: dict | None = None) -> requests.Response:
     for attempt in range(REQUEST_ATTEMPTS):
         last = attempt == REQUEST_ATTEMPTS - 1
         try:
-            resp = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+            resp = http_pool.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
         except (requests.Timeout, requests.ConnectionError):
             if last:
                 raise
@@ -140,14 +141,14 @@ def _get_authed(url: str, token: _Token) -> requests.Response:
 def _fetch_ad_detail(token: _Token, uuid: str) -> dict | None:
     stale = token.value
     try:
-        resp = requests.get(
+        resp = http_pool.get(
             f"{BASE_URL}/api/v1/feedentry/{uuid}", headers=_headers(stale), timeout=DETAIL_TIMEOUT
         )
         resp.raise_for_status()
     except requests.HTTPError as e:
         if getattr(e.response, "status_code", None) not in (401, 403):
             raise
-        resp = requests.get(
+        resp = http_pool.get(
             f"{BASE_URL}/api/v1/feedentry/{uuid}", headers=_headers(token.refresh(stale)),
             timeout=DETAIL_TIMEOUT,
         )
