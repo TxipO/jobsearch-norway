@@ -18,6 +18,7 @@ import imaplib
 import json
 import logging
 import re
+from datetime import datetime, timezone
 from email.policy import default as email_policy
 from pathlib import Path
 
@@ -118,13 +119,30 @@ class DigestTexts(list):
     """list[str] of message bodies plus how many messages the search matched.
     `complete` is False when any message was dropped (no body in the FETCH
     reply, unparseable, no plain part) — callers that infer "closed" from
-    absence (linkedin retirement) must not trust such a read."""
+    absence (linkedin retirement) must not trust such a read. `dates` is
+    parallel to the bodies: each message's Date header in UTC, or None."""
 
     expected: int = 0
+
+    def __init__(self, texts=()):
+        super().__init__(texts)
+        self.dates: list[datetime | None] = [None] * len(self)
 
     @property
     def complete(self) -> bool:
         return len(self) == self.expected
+
+
+def _message_date(msg) -> datetime | None:
+    """The Date header as an aware UTC datetime; None when it is missing or
+    unparseable. Never raises: a bad date must not cost us the message."""
+    try:
+        date = msg["Date"].datetime
+        if date.tzinfo is None:  # "-0000": UTC with unknown local zone
+            date = date.replace(tzinfo=timezone.utc)
+        return date.astimezone(timezone.utc)
+    except Exception:
+        return None
 
 
 def fetch_plain_texts(query: str) -> DigestTexts:
@@ -174,6 +192,7 @@ def fetch_plain_texts(query: str) -> DigestTexts:
                     body = msg.get_body(preferencelist=("plain",))
                     if body is not None:
                         texts.append(body.get_content())
+                        texts.dates.append(_message_date(msg))
                 except (LookupError, ValueError, UnicodeError, IndexError, TypeError) as e:
                     logger.warning(f"Skipping unparseable message UID {uid!r}: {e!r}")
                     continue

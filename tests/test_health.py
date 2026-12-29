@@ -221,3 +221,8 @@ def test_finn_truncation_info_names_each_truncated_search(tmp_path):
             "truncated": [{"search": "Norge", "cards": 30, "reported": 1533}]}
     [issue] = health.evaluate_sources(_healthy_conn(tmp_path), _summary(finn=finn), now=NOW)
     assert issue["level"] == "info" and "«Norge»" in issue["message"] and "30 з 1533" in issue["message"]
+
+
+def test_finn_empty_truncated_list_is_not_the_old_summary_fallback(tmp_path):
+    finn = {"messages": 50, "cards": 1533, "parsed": 1533, "upserted": 500, "reported": 12192, "truncated": []}
+    assert health.evaluate_sources(_healthy_conn(tmp_path), _summary(finn=finn), now=NOW) == []

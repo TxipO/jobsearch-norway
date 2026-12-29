@@ -124,7 +124,7 @@ def evaluate_sources(conn, summary: dict | None, now: datetime | None = None) ->
             for t in stats["truncated"]:
                 issues.append(_issue(label, "info", f"пошук «{t['search']}»: у листах {t['cards']} з {t['reported']} треффів "
                                      "(finn обрізає лист до 30) — звузь цей пошук або розділи на два"))
-        elif source == "finn" and stats.get("reported", 0) > stats.get("cards", 0) > 0:  # old summaries without "truncated"
+        elif source == "finn" and "truncated" not in stats and stats.get("reported", 0) > stats.get("cards", 0) > 0:  # old summaries
             issues.append(_issue(label, "info", f"листи містять {stats['cards']} з {stats['reported']} заявлених треффів "
                                  "(finn обрізає лист до 30) — розбий збережений пошук на вужчі, щоб нічого не пропадало"))
 

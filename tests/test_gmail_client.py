@@ -7,6 +7,7 @@ what Gmail actually sends over the wire)."""
 import email.message
 import imaplib
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -165,6 +166,22 @@ def test_one_malformed_message_does_not_lose_the_batch(tmp_path, monkeypatch, ca
     assert any("Skipping unparseable message" in r.message for r in caplog.records)
     # The drop is visible to callers: 3 matched, 2 returned.
     assert texts.expected == 3 and not texts.complete
+
+
+def test_dates_line_up_with_bodies_and_a_bad_date_keeps_the_message(tmp_path, monkeypatch):
+    raw = {
+        1: b"Date: Mon, 28 Dec 2026 10:30:00 +0100\r\n" + _raw_email("dated"),
+        2: _raw_email("no date"),
+        3: b"Date: not a date\r\n" + _raw_email("bad date"),
+        4: b"Date: Tue, 29 Dec 2026 08:00:00 -0000\r\n" + _raw_email("no zone"),
+    }
+
+    texts, _ = _texts_for(raw, monkeypatch, tmp_path)
+
+    assert [t.strip() for t in texts] == ["dated", "no date", "bad date", "no zone"]
+    assert texts.dates == [datetime(2026, 12, 28, 9, 30, tzinfo=timezone.utc), None, None,
+                           datetime(2026, 12, 29, 8, 0, tzinfo=timezone.utc)]
+    assert texts.complete
 
 
 def test_complete_read_reports_complete(tmp_path, monkeypatch):
