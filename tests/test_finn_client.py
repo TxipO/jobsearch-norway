@@ -25,8 +25,11 @@ def test_county_none_when_location_not_in_map():
     assert row["county"] is None
 
 
+from datetime import datetime, timedelta, timezone
+
 import db
 import finn_client
+from gmail_client import DigestTexts
 
 DASHES = "-" * 30
 
@@ -104,3 +107,29 @@ def test_sync_reports_truncation_per_search(tmp_path, monkeypatch):
     stats = finn_client.sync(conn)
     assert stats["truncated"] == [{"search": "Norge", "cards": 1, "reported": 270}]
     assert stats["reported"] == 271 and stats["cards"] == 2
+
+
+def test_sync_truncation_ignores_old_digests_but_still_imports_their_cards(tmp_path, monkeypatch):
+    """A saved search split into narrower ones kept warning for as long as the
+    old search's mails stayed in the Gmail lookback."""
+    conn = db.connect(tmp_path / "t.db")
+    monkeypatch.setattr(finn_client, "_build_municipality_county_map", lambda: {})
+    now = datetime(2026, 12, 29, 12, 0, tzinfo=timezone.utc)
+    card = "Selger\nNordspec AS, Laksevåg\nFlere detaljer: https://www.finn.no/{}"
+    texts = DigestTexts([f"Du har 270 nye treff i søket: Norge\n{_digest(card.format(111))}",
+                         f"Du har 40 nye treff i søket: Vestland\n{_digest(card.format(222))}"])
+    texts.dates = [now - timedelta(days=finn_client.TRUNCATION_WINDOW_DAYS + 1), now - timedelta(days=1)]
+    monkeypatch.setattr(finn_client, "fetch_digest_texts", lambda: texts)
+
+    stats = finn_client.sync(conn, now=now)
+
+    assert stats["truncated"] == [{"search": "Vestland", "cards": 1, "reported": 40}]
+    assert stats["reported"] == 310 and stats["cards"] == 2 and stats["upserted"] == 2
+
+    # Nothing recent is truncated: the key stays, empty.
+    texts.dates = [now - timedelta(days=30)] * 2
+    assert finn_client.sync(conn, now=now)["truncated"] == []
+
+    # An unknown date counts as recent.
+    texts.dates = [None, None]
+    assert [t["search"] for t in finn_client.sync(conn, now=now)["truncated"]] == ["Norge", "Vestland"]

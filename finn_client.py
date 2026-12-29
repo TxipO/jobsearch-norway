@@ -25,6 +25,7 @@ just to share one dict across two independent source syncs.
 
 import re
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from db import upsert_vacancy_row
 from gmail_client import digest_query, fetch_plain_texts
@@ -35,6 +36,10 @@ URL_RE = re.compile(r"(https://www\.finn\.no/\d+)")
 # "Du har 12 192 nye treff i søket ..." - what finn says matched; a digest lists
 # at most ~30 of them (60 days: 12192 reported vs 1533 cards, 2026-12-01).
 REPORTED_RE = re.compile(r"Du har\s+(\d[\d  .]*?)\s+ny(?:e|tt)\s+treff(?:[ \t]+i[ \t]+søket)?([^\r\n]*)", re.I)
+# The truncation warning only looks at digests this recent: after a saved search
+# is split into narrower ones, the old search's mails stay in the Gmail lookback
+# for weeks and would keep the warning up. Import still reads all of them.
+TRUNCATION_WINDOW_DAYS = 3
 
 
 def fetch_digest_texts() -> list[str]:
@@ -103,7 +108,7 @@ def to_vacancy_row(entry: dict, municipality_county: dict[str, str]) -> dict:
     }
 
 
-def sync(conn: sqlite3.Connection) -> dict:
+def sync(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
     entries = []
     texts = fetch_digest_texts()
     for text in texts:
@@ -135,17 +140,22 @@ def sync(conn: sqlite3.Connection) -> dict:
     # Per saved search (name from the header line): the user has several narrow
     # searches, and a global sum can't say which one finn is truncating.
     per_search: dict[str, list[int]] = {}
-    for t in texts:
+    reported = 0
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=TRUNCATION_WINDOW_DAYS)
+    dates = getattr(texts, "dates", [None] * len(texts))  # no date = treated as recent
+    for t, date in zip(texts, dates):
         for num, name in REPORTED_RE.findall(t):
+            hits = int(re.sub(r"\D", "", num))
+            reported += hits
+            if date is not None and date < cutoff:
+                continue
             acc = per_search.setdefault(name.strip(" :\"'«»") or "?", [0, 0])
-            acc[0] += int(re.sub(r"\D", "", num))
+            acc[0] += hits
             acc[1] += len(re.findall(r"^\s*Flere detaljer:", t, re.M))
-    reported = sum(r for r, _ in per_search.values())
     if reported:
         stats["reported"] = reported
-    truncated = [{"search": n, "cards": c, "reported": r} for n, (r, c) in per_search.items() if r > c]
-    if truncated:
-        stats["truncated"] = truncated
+        # Set even when empty: health.py reads a missing key as an old summary.
+        stats["truncated"] = [{"search": n, "cards": c, "reported": r} for n, (r, c) in per_search.items() if r > c]
     if texts and not cards:
         stats["warning"] = (
             f"{len(texts)} finn.no digest message(s) fetched but no job cards found in them — "
